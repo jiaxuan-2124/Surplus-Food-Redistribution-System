@@ -1,164 +1,74 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-
-const supabaseUrl = 'https://gciqczoggxilcwnwmspk.supabase.co';
-const supabaseAnonKey = 'sb_publishable_DCk4PVuCPyfHcKAHZV7AAw_k5-ekazZ';
+import 'features/auth/screens/welcome_screen.dart';
+import 'features/auth/screens/login_screen.dart';          // Import your LoginScreen
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // Initialize Supabase using values from supabase_config.json
   await Supabase.initialize(
-    url: supabaseUrl,
-    anonKey: supabaseAnonKey,
+    url: const String.fromEnvironment('SUPABASE_URL'),
+    anonKey: const String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY'),
   );
 
   debugPrint('Supabase initialized successfully.');
   runApp(const SurplusFoodApp());
 }
 
-class SurplusFoodApp extends StatelessWidget {
+class SurplusFoodApp extends StatefulWidget {
   const SurplusFoodApp({super.key});
+
+  @override
+  State<SurplusFoodApp> createState() => _SurplusFoodAppState();
+}
+
+class _SurplusFoodAppState extends State<SurplusFoodApp> {
+  // Global Navigator Key allows pushing screens from inside the auth listener
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+
+  @override
+  void initState() {
+    super.initState();
+
+    // LISTEN FOR SUPABASE AUTH EVENTS (Social Auth only)
+    Supabase.instance.client.auth.onAuthStateChange.listen((data) async {
+      final event = data.event;
+      final session = data.session;
+
+      // OAuth Event (Triggered when returning from Google/Facebook login)
+      if (event == AuthChangeEvent.signedIn && session != null) {
+        final userId = session.user.id;
+
+        // Check if user profile already has a role defined
+        final response = await Supabase.instance.client
+            .from('profiles')
+            .select('role')
+            .eq('id', userId)
+            .maybeSingle();
+
+        // Route new users without a role to role selection, or existing users to home
+        if (response == null || response['role'] == null) {
+          // TODO: Replace with your Role Selection screen route
+          // _navigatorKey.currentState?.pushReplacementNamed('/role-selection');
+        } else {
+          // TODO: Replace with your Student/Merchant Dashboard routes
+        }
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Supabase Connection Test',
+      navigatorKey: _navigatorKey, // Attached global key here
+      title: 'SecondPlate',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorSchemeSeed: Colors.teal,
+        colorSchemeSeed: const Color(0xFF1B5E37),
         useMaterial3: true,
       ),
-      home: const ConnectionTestPage(),
-    );
-  }
-}
-
-class ConnectionTestPage extends StatefulWidget {
-  const ConnectionTestPage({super.key});
-
-  @override
-  State<ConnectionTestPage> createState() => _ConnectionTestPageState();
-}
-
-class _ConnectionTestPageState extends State<ConnectionTestPage> {
-  bool isLoading = false;
-  String resultMessage = 'Tap the button to test database connection.';
-  List<Map<String, dynamic>> records = [];
-
-  Future<void> testDatabaseConnection() async {
-    setState(() {
-      isLoading = true;
-      resultMessage = 'Connecting to database...';
-    });
-
-    try {
-      final supabase = Supabase.instance.client;
-
-      // Querying the connection test table
-      final data = await supabase
-          .from('connection_test')
-          .select();
-
-      debugPrint('Connection test result: $data');
-
-      if (!mounted) return;
-
-      setState(() {
-        records = List<Map<String, dynamic>>.from(data);
-        resultMessage = records.isEmpty
-            ? 'Connected successfully, but table is empty.'
-            : 'Connected successfully! Fetched ${records.length} record(s).';
-      });
-    } catch (error) {
-      debugPrint('Connection error: $error');
-
-      if (!mounted) return;
-
-      setState(() {
-        resultMessage = 'Connection Failed:\n$error';
-        records = [];
-      });
-    } finally {
-      if (mounted) {
-        setState(() {
-          isLoading = false;
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Supabase Connectivity Test'),
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
-            const Icon(
-              Icons.wifi_rounded,
-              size: 60,
-              color: Colors.teal,
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'Database Status',
-              style: TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              resultMessage,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 16),
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton.icon(
-              onPressed: isLoading ? null : testDatabaseConnection,
-              icon: const Icon(Icons.sync),
-              label: Text(
-                isLoading ? 'Testing...' : 'Test Connection',
-              ),
-            ),
-            const SizedBox(height: 16),
-            Expanded(
-              child: records.isEmpty
-                  ? const Center(
-                child: Text('No records to display yet.'),
-              )
-                  : ListView.builder(
-                itemCount: records.length,
-                itemBuilder: (context, index) {
-                  final record = records[index];
-
-                  return Card(
-                    child: ListTile(
-                      leading: const CircleAvatar(
-                        child: Icon(Icons.data_object),
-                      ),
-                      title: Text(
-                        // Dynamically grabs the first available text key or falls back
-                        record.values.isNotEmpty
-                            ? record.values.first.toString()
-                            : 'Record $index',
-                      ),
-                      subtitle: Text(
-                        record.entries
-                            .map((entry) => '${entry.key}: ${entry.value}')
-                            .join('\n'),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
+      home: const WelcomeScreen(),
     );
   }
 }
