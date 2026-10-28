@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/auth_service.dart';
 import 'register_screen.dart';
+import 'google_sign_in.dart';
 import 'forgot_password_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -21,6 +23,46 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _isLoading = false;
   bool _obscurePassword = true;
   bool _rememberMe = true;
+  bool _navigated = false; // ADDED
+
+  StreamSubscription<AuthState>? _authSub;
+
+  // CHANGED: new Google/Facebook users (no role yet) go to the profile screen
+  @override
+  void initState() {
+    super.initState();
+    _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((data) {
+      if (data.event == AuthChangeEvent.signedIn && mounted && !_navigated) {
+        final user = data.session?.user;
+        final hasRole = user?.userMetadata?['role'] != null;
+
+        if (!hasRole) {
+          _navigated = true;
+          Navigator.pushAndRemoveUntil(
+            context,
+            MaterialPageRoute(builder: (_) => const CompleteProfileScreen()),
+            (route) => false,
+          );
+        } else {
+          // TODO: navigate to the real Home/Dashboard
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Signed in!'),
+              backgroundColor: Color(0xFF1B5E37),
+            ),
+          );
+        }
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _authSub?.cancel();
+    _identifierController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
 
   void _login() async {
     if (!_formKey.currentState!.validate()) return;
@@ -242,7 +284,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                     padding: const EdgeInsets.symmetric(vertical: 12),
                   ),
-                  onPressed: _signInWithGoogle, // <--- Connected Google OAuth here
+                  onPressed: _signInWithGoogle,
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: const [
@@ -258,7 +300,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                     padding: const EdgeInsets.symmetric(vertical: 12),
                   ),
-                  onPressed: _signInWithFacebook, // <--- Connected Facebook OAuth here
+                  onPressed: _signInWithFacebook,
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: const [
