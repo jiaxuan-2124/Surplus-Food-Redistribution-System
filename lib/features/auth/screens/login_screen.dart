@@ -86,7 +86,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
       String errorMessage = 'Sign in failed. Please check your details.';
       if (e.toString().contains('Invalid login credentials') || e.toString().contains('400')) {
-        errorMessage = 'Invalid email/matric no or password. Please try again.';
+        errorMessage = 'Invalid email or password. Please try again.';
       }
 
       ScaffoldMessenger.of(context).showSnackBar(
@@ -188,17 +188,18 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 const SizedBox(height: 30),
 
-                // Matric / Email Field
-                const Text('UTeM Student Matric No. or Email', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                // Email Field
+                const Text('Email', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 6),
                 TextFormField(
                   controller: _identifierController,
+                  keyboardType: TextInputType.emailAddress,
                   decoration: const InputDecoration(
-                    hintText: 'B032410543',
+                    hintText: 'name@example.com',
                     prefixIcon: Icon(Icons.person_outline, size: 18),
                     border: OutlineInputBorder(),
                   ),
-                  validator: (v) => v!.isEmpty ? 'Please enter your matric no or email' : null,
+                  validator: (v) => (v == null || v.isEmpty) ? 'Please enter your email' : null,
                 ),
                 const SizedBox(height: 16),
 
@@ -206,7 +207,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('Password', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                    const Text('Password', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
                     GestureDetector(
                       onTap: () {
                         Navigator.push(context, MaterialPageRoute(builder: (context) => const ForgotPasswordScreen()));
@@ -226,7 +227,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
                     ),
                   ),
-                  validator: (v) => v!.length < 6 ? 'Password must be at least 6 characters' : null,
+                  validator: (v) => (v == null || v.length < 6) ? 'Password must be at least 6 characters' : null,
                 ),
                 const SizedBox(height: 12),
 
