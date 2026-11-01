@@ -21,8 +21,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
   bool _agreedToTerms = false;
   String? _jakimFileName;
 
-  // Student controllers
-  final _matricNoController = TextEditingController();
+  // Student controllers (matric number removed so staff and others can join)
   final _studentPhoneController = TextEditingController();
   String _selectedStudentHub = 'UTeM Kampus Induk (Durian Tunggal)';
 
@@ -48,7 +47,6 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
 
   @override
   void dispose() {
-    _matricNoController.dispose();
     _studentPhoneController.dispose();
     _businessNameController.dispose();
     _ssmController.dispose();
@@ -127,7 +125,6 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
         data = {
           'role': 'customer',
           'full_name': providerName,
-          'matric_no': _matricNoController.text.trim(),
           'phone': _studentPhoneController.text.trim(),
           'campus_hub': _selectedStudentHub,
         };
@@ -343,7 +340,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
                           ? const CircularProgressIndicator(color: Colors.white)
                           : Text(
                               _selectedRoleIndex == 0
-                                  ? 'Complete Student Sign Up'
+                                  ? 'Complete Sign Up'
                                   : 'Submit Merchant Registration',
                               style: const TextStyle(
                                   fontSize: 15,
@@ -376,56 +373,23 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
     );
   }
 
-  // Student: only Matric No, Phone, Campus Hub
+  // Student/Consumer: only Phone and Campus Hub (no matric number)
   List<Widget> _buildStudentFields() {
     return [
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _label('Matric No. *'),
-                const SizedBox(height: 6),
-                TextFormField(
-                  controller: _matricNoController,
-                  decoration: const InputDecoration(
-                      hintText: 'B032510571', border: OutlineInputBorder()),
-                  validator: (v) {
-                    if (v == null || v.isEmpty) return 'Enter matric no';
-                    if (!RegExp(r'^[bB]\d{9}$').hasMatch(v)) {
-                      return 'Must start with B followed by 9 numbers';
-                    }
-                    return null;
-                  },
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _label('Contact Phone *'),
-                const SizedBox(height: 6),
-                TextFormField(
-                  controller: _studentPhoneController,
-                  decoration: const InputDecoration(
-                      hintText: '+60123456789', border: OutlineInputBorder()),
-                  validator: (v) {
-                    if (v == null || v.isEmpty) return 'Enter phone';
-                    if (!RegExp(r'^\+60\d{9,10}$').hasMatch(v)) {
-                      return 'Must start with +60 and 9-10 digits';
-                    }
-                    return null;
-                  },
-                ),
-              ],
-            ),
-          ),
-        ],
+      _label('Contact Phone *'),
+      const SizedBox(height: 6),
+      TextFormField(
+        controller: _studentPhoneController,
+        keyboardType: TextInputType.phone,
+        decoration: const InputDecoration(
+            hintText: '+60123456789', border: OutlineInputBorder()),
+        validator: (v) {
+          if (v == null || v.isEmpty) return 'Enter phone';
+          if (!RegExp(r'^\+60\d{9,10}$').hasMatch(v)) {
+            return 'Must start with +60 and 9-10 digits';
+          }
+          return null;
+        },
       ),
       const SizedBox(height: 14),
       _label('Primary Campus Hub'),
