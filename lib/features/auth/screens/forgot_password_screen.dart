@@ -13,86 +13,104 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   final _emailController = TextEditingController();
   bool _isLoading = false;
 
-  Future<void> _sendPasswordResetOtp() async {
+  @override
+  void dispose() {
+    _emailController.dispose();
+    super.dispose();
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  Future<void> _sendResetCode() async {
     final email = _emailController.text.trim();
     if (email.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter your email address')),
-      );
+      _showMessage('Please enter your email address');
       return;
     }
 
     setState(() => _isLoading = true);
 
     try {
-      // Pass the emailRedirectTo matching your AndroidManifest and Supabase URL configuration
-      await Supabase.instance.client.auth.signInWithOtp(
-        email: email,
-        shouldCreateUser: false,
-        emailRedirectTo: 'io.supabase.flutterquickstart://reset-password',
-      );
-
+      // Sends the "Reset Password" email template (must contain {{ .Token }}).
+      await Supabase.instance.client.auth.resetPasswordForEmail(email);
+    } on AuthException catch (e) {
       if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Reset link sent to your email!')),
-      );
-
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) => UpdatePasswordScreen(userEmail: email),
-        ),
-      );
+      final msg = e.message.toLowerCase();
+      if (e.statusCode == '429' || msg.contains('rate limit')) {
+        _showMessage('Please wait a minute before requesting another code.');
+        setState(() => _isLoading = false);
+        return;
+      }
+      // Any other auth error: stay generic so we don't reveal
+      // whether this email has an account.
+      debugPrint('Reset AuthException: ${e.statusCode} ${e.message}');
     } catch (e) {
+      debugPrint('Reset error: $e');
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error: ${e.toString()}')),
-      );
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
+      _showMessage('Something went wrong. Please check your connection.');
+      setState(() => _isLoading = false);
+      return;
     }
+
+    if (!mounted) return;
+    setState(() => _isLoading = false);
+
+    _showMessage("If that email has an account, we've sent a 6-digit code.");
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => UpdatePasswordScreen(userEmail: email),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Forgot Password')),
-      body: Padding(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Text(
-              'Enter your email address and we will send you a reset link to your email.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 16),
-            ),
-            const SizedBox(height: 24),
-            TextField(
-              controller: _emailController,
-              keyboardType: TextInputType.emailAddress,
-              decoration: const InputDecoration(
-                labelText: 'Email Address',
-                border: OutlineInputBorder(),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Enter your email address and we will send you a 6-digit code to reset your password.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 16),
               ),
-            ),
-            const SizedBox(height: 24),
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF1B5E37),
-                  foregroundColor: Colors.white,
+              const SizedBox(height: 24),
+              TextField(
+                controller: _emailController,
+                keyboardType: TextInputType.emailAddress,
+                autofillHints: const [AutofillHints.email],
+                decoration: const InputDecoration(
+                  labelText: 'Email Address',
+                  border: OutlineInputBorder(),
                 ),
-                onPressed: _isLoading ? null : _sendPasswordResetOtp,
-                child: _isLoading
-                    ? const CircularProgressIndicator(color: Colors.white)
-                    : const Text('Send Reset Link'),
               ),
-            ),
-          ],
+              const SizedBox(height: 24),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF1B5E37),
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: _isLoading ? null : _sendResetCode,
+                  child: _isLoading
+                      ? const CircularProgressIndicator(color: Colors.white)
+                      : const Text('Send Reset Code'),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
