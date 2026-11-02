@@ -15,7 +15,7 @@ class RegisterScreenState extends State<RegisterScreen> {
   final AuthService _authService = AuthService();
   final _formKey = GlobalKey<FormState>();
 
-  // 0 = Student/Consumer, 1 = F&B Merchant
+  // 0 = Customer, 1 = F&B Merchant
   int _selectedRoleIndex = 0;
   bool _isLoading = false;
   bool _obscurePassword = true;
@@ -24,9 +24,8 @@ class RegisterScreenState extends State<RegisterScreen> {
   // File upload state for JAKIM certificate
   String? _jakimFileName;
 
-  // Student Controllers
+  // Customer Controllers (matric number removed)
   final _fullNameController = TextEditingController();
-  final _matricNoController = TextEditingController();
   final _studentPhoneController = TextEditingController();
   final _studentEmailController = TextEditingController();
   String _selectedStudentHub = 'UTeM Kampus Induk (Durian Tunggal)';
@@ -51,7 +50,6 @@ class RegisterScreenState extends State<RegisterScreen> {
   @override
   void dispose() {
     _fullNameController.dispose();
-    _matricNoController.dispose();
     _studentPhoneController.dispose();
     _studentEmailController.dispose();
     _businessNameController.dispose();
@@ -130,10 +128,12 @@ class RegisterScreenState extends State<RegisterScreen> {
 
     try {
       if (_selectedRoleIndex == 0) {
-        // Student Registration
+        // Customer Registration
         await _authService.signUpStudent(
           fullName: _fullNameController.text.trim(),
-          matricNo: _matricNoController.text.trim(),
+          // Matric number is no longer collected. An empty value keeps
+          // AuthService.signUpStudent compiling until it is made optional.
+          matricNo: '',
           phone: _studentPhoneController.text.trim(),
           email: _studentEmailController.text.trim(),
           campusHub: _selectedStudentHub,
@@ -250,7 +250,7 @@ class RegisterScreenState extends State<RegisterScreen> {
                 ),
                 const SizedBox(height: 20),
 
-                // Role Toggle Selector Button (Student vs Merchant)
+                // Role Toggle Selector Button (Customer vs Merchant)
                 Container(
                   padding: const EdgeInsets.all(4),
                   decoration: BoxDecoration(
@@ -277,7 +277,7 @@ class RegisterScreenState extends State<RegisterScreen> {
                                 Icon(Icons.person_outline, size: 16, color: _selectedRoleIndex == 0 ? primaryColor : Colors.grey),
                                 const SizedBox(width: 6),
                                 Text(
-                                  'Student/Consumer',
+                                  'Customer',
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.bold,
@@ -459,7 +459,7 @@ class RegisterScreenState extends State<RegisterScreen> {
                     child: _isLoading
                         ? const CircularProgressIndicator(color: Colors.white)
                         : Text(
-                            _selectedRoleIndex == 0 ? 'Complete Student Sign Up' : 'Submit Merchant Registration',
+                            _selectedRoleIndex == 0 ? 'Complete Sign Up' : 'Submit Merchant Registration',
                             style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white),
                           ),
                   ),
@@ -494,7 +494,7 @@ class RegisterScreenState extends State<RegisterScreen> {
     );
   }
 
-  // Student Fields with Validations
+  // Customer Fields with Validations (no matric number)
   List<Widget> _buildStudentFields(Color primaryColor) {
     return [
       const Text('Full Name *', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
@@ -509,56 +509,28 @@ class RegisterScreenState extends State<RegisterScreen> {
         },
       ),
       const SizedBox(height: 14),
-      Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Matric No. *', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 6),
-                TextFormField(
-                  controller: _matricNoController,
-                  decoration: const InputDecoration(hintText: 'B032510571', border: OutlineInputBorder()),
-                  validator: (v) {
-                    if (v == null || v.isEmpty) return 'Enter matric no';
-                    if (!RegExp(r'^[bB]\d{9}$').hasMatch(v)) return 'Must start with B followed by 9 numbers';
-                    return null;
-                  },
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Contact Phone *', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 6),
-                TextFormField(
-                  controller: _studentPhoneController,
-                  decoration: const InputDecoration(hintText: '+60123456789', border: OutlineInputBorder()),
-                  validator: (v) {
-                    if (v == null || v.isEmpty) return 'Enter phone';
-                    if (!RegExp(r'^\+60\d{9,10}$').hasMatch(v)) return 'Must start with +60 and 9-10 digits';
-                    return null;
-                  },
-                ),
-              ],
-            ),
-          ),
-        ],
+      const Text('Contact Phone *', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 6),
+      TextFormField(
+        controller: _studentPhoneController,
+        keyboardType: TextInputType.phone,
+        decoration: const InputDecoration(hintText: '+60123456789', border: OutlineInputBorder()),
+        validator: (v) {
+          if (v == null || v.isEmpty) return 'Enter phone';
+          if (!RegExp(r'^\+60\d{9,10}$').hasMatch(v)) return 'Must start with +60 and 9-10 digits';
+          return null;
+        },
       ),
       const SizedBox(height: 14),
-      const Text('UTeM Student Email *', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+      const Text('Email *', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
       const SizedBox(height: 6),
       TextFormField(
         controller: _studentEmailController,
-        decoration: const InputDecoration(hintText: 'B032510571@student.utem.edu.my', border: OutlineInputBorder()),
+        keyboardType: TextInputType.emailAddress,
+        decoration: const InputDecoration(hintText: 'name@example.com', border: OutlineInputBorder()),
         validator: (v) {
           if (v == null || v.isEmpty) return 'Enter email';
-          if (!v.contains('@')) return 'Enter valid UTeM email';
+          if (!v.contains('@')) return 'Enter a valid email';
           return null;
         },
       ),

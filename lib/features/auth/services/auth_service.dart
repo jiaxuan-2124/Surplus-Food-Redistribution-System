@@ -6,10 +6,10 @@ class AuthService {
   // Get current user session
   User? get currentUser => _supabase.auth.currentUser;
 
-  // Sign Up for Student / Consumer
+  // Sign Up for Customer (matric number is now optional)
   Future<AuthResponse> signUpStudent({
     required String fullName,
-    required String matricNo,
+    String? matricNo,
     required String phone,
     required String email,
     required String campusHub,
@@ -21,7 +21,9 @@ class AuthService {
       data: {
         'role': 'customer',
         'full_name': fullName,
-        'matric_no': matricNo,
+        // Only saved when a matric number is given
+        if (matricNo != null && matricNo.trim().isNotEmpty)
+          'matric_no': matricNo.trim(),
         'phone': phone,
         'campus_hub': campusHub,
       },
@@ -56,14 +58,15 @@ class AuthService {
     return response;
   }
 
-  // Sign In with Email or Matric Number
+  // Sign In with Email (older student accounts can still use a matric number)
   Future<AuthResponse> signIn({
     required String emailOrMatric,
     required String password,
   }) async {
     String emailToUse = emailOrMatric.trim();
 
-    // If user enters a matric number (e.g., B032410543), append student email domain
+    // If the user enters a matric number (e.g., B032410543),
+    // append the student email domain
     if (!emailToUse.contains('@')) {
       emailToUse = '${emailToUse.toLowerCase()}@student.utem.edu.my';
     }
@@ -80,7 +83,8 @@ class AuthService {
     await _supabase.auth.signOut();
   }
 
-  // Password Reset Link / OTP
+  // Password Reset (the reset screens call Supabase directly, so this
+  // helper is not used by them)
   Future<void> resetPassword({required String emailOrMatric}) async {
     String emailToUse = emailOrMatric.trim();
     if (!emailToUse.contains('@')) {

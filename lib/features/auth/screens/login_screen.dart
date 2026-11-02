@@ -108,6 +108,8 @@ class _LoginScreenState extends State<LoginScreen> {
       await Supabase.instance.client.auth.signInWithOAuth(
         OAuthProvider.google,
         redirectTo: 'io.supabase.flutterquickstart://login-callback',
+        // Always show the Google account chooser
+        queryParams: {'prompt': 'select_account'},
       );
     } catch (e) {
       if (!mounted) return;

@@ -275,7 +275,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
                     ),
                     child: Row(
                       children: [
-                        _roleTab(0, Icons.person_outline, 'Student/Consumer', primaryColor),
+                        _roleTab(0, Icons.person_outline, 'Customer', primaryColor),
                         _roleTab(1, Icons.storefront_outlined, 'F&B Merchant', primaryColor),
                       ],
                     ),

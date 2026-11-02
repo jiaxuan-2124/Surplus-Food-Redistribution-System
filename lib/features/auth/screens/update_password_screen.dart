@@ -15,6 +15,10 @@ class UpdatePasswordScreen extends StatefulWidget {
 class _UpdatePasswordScreenState extends State<UpdatePasswordScreen> {
   static const int _cooldownSeconds = 60;
 
+  // Same rule as the sign-up screen: 8+ chars, 1 uppercase, 1 symbol
+  static final RegExp _passwordRegex =
+      RegExp(r'^(?=.*[A-Z])(?=.*[!@#$%^&*(),.?":{}|<>]).{8,}$');
+
   final _tokenController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmController = TextEditingController();
@@ -22,6 +26,8 @@ class _UpdatePasswordScreenState extends State<UpdatePasswordScreen> {
   bool _isLoading = false;
   bool _codeVerified = false; // stage 2 when true
   bool _completed = false; // password was changed
+  bool _obscureNew = true;
+  bool _obscureConfirm = true;
 
   Timer? _timer;
   int _secondsLeft = _cooldownSeconds; // a code was just sent
@@ -130,8 +136,9 @@ class _UpdatePasswordScreenState extends State<UpdatePasswordScreen> {
     final newPassword = _passwordController.text; // do not trim passwords
     final confirm = _confirmController.text;
 
-    if (newPassword.length < 6) {
-      _showMessage('Password must be at least 6 characters');
+    if (!_passwordRegex.hasMatch(newPassword)) {
+      _showMessage(
+          'Password must be at least 8 characters, with 1 uppercase letter and 1 symbol');
       return;
     }
 
@@ -162,6 +169,29 @@ class _UpdatePasswordScreenState extends State<UpdatePasswordScreen> {
     if (!mounted) return;
     _showMessage('Password updated successfully! Please log in.');
     Navigator.of(context).popUntil((route) => route.isFirst);
+  }
+
+  Widget _requirementRow(String text, bool isMet) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2.0),
+      child: Row(
+        children: [
+          Icon(
+            isMet ? Icons.check_circle : Icons.radio_button_unchecked,
+            size: 14,
+            color: isMet ? Colors.green : Colors.grey,
+          ),
+          const SizedBox(width: 8),
+          Text(
+            text,
+            style: TextStyle(
+              color: isMet ? Colors.green : Colors.grey,
+              fontSize: 11,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildCodeStage() {
@@ -201,31 +231,60 @@ class _UpdatePasswordScreenState extends State<UpdatePasswordScreen> {
   }
 
   Widget _buildPasswordStage() {
+    final pw = _passwordController.text;
+
     return Column(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Code verified. Choose your new password.',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 14, color: Colors.grey),
+        const Center(
+          child: Text(
+            'Code verified. Choose your new password.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 14, color: Colors.grey),
+          ),
         ),
         const SizedBox(height: 24),
         TextField(
           controller: _passwordController,
-          obscureText: true,
+          obscureText: _obscureNew,
+          enableSuggestions: false,
+          autocorrect: false,
           autofillHints: const [AutofillHints.newPassword],
-          decoration: const InputDecoration(
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
             labelText: 'New Password',
-            border: OutlineInputBorder(),
+            hintText: 'At least 8 chars, 1 uppercase, 1 symbol',
+            border: const OutlineInputBorder(),
+            suffixIcon: IconButton(
+              icon: Icon(
+                  _obscureNew ? Icons.visibility_off : Icons.visibility),
+              onPressed: () => setState(() => _obscureNew = !_obscureNew),
+            ),
           ),
         ),
+        const SizedBox(height: 8),
+        _requirementRow('At least 8 characters', pw.length >= 8),
+        _requirementRow(
+            'At least 1 uppercase letter (A-Z)', pw.contains(RegExp(r'[A-Z]'))),
+        _requirementRow('At least 1 symbol (!@#\$%^&*)',
+            pw.contains(RegExp(r'[!@#$%^&*(),.?":{}|<>]'))),
         const SizedBox(height: 16),
         TextField(
           controller: _confirmController,
-          obscureText: true,
-          decoration: const InputDecoration(
+          obscureText: _obscureConfirm,
+          enableSuggestions: false,
+          autocorrect: false,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
             labelText: 'Re-enter New Password',
-            border: OutlineInputBorder(),
+            border: const OutlineInputBorder(),
+            suffixIcon: IconButton(
+              icon: Icon(
+                  _obscureConfirm ? Icons.visibility_off : Icons.visibility),
+              onPressed: () =>
+                  setState(() => _obscureConfirm = !_obscureConfirm),
+            ),
           ),
         ),
         const SizedBox(height: 24),
