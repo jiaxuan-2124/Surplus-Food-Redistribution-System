@@ -3,6 +3,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'login_screen.dart';
+import '../../role/services/role_service.dart';
 
 /// Shown to NEW users who signed in with Google/Facebook and have no role yet.
 class CompleteProfileScreen extends StatefulWidget {
@@ -152,8 +153,8 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
         ),
       );
 
-      // TODO: navigate to the real Home/Dashboard screen
-      // (customer or merchant dashboard, based on the role saved above)
+      // Go to the profile of the role that was just saved
+      await RoleService.navigateToRoleHome(context, openProfile: true);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

@@ -5,6 +5,7 @@ import '../services/auth_service.dart';
 import 'register_screen.dart';
 import 'google_sign_in.dart';
 import 'forgot_password_screen.dart';
+import '../../role/services/role_service.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({Key? key}) : super(key: key);
@@ -44,13 +45,9 @@ class _LoginScreenState extends State<LoginScreen> {
             (route) => false,
           );
         } else {
-          // TODO: navigate to the real Home/Dashboard
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Signed in!'),
-              backgroundColor: Color(0xFF1B5E37),
-            ),
-          );
+          // Route to the user's own profile based on role (customer / merchant)
+          _navigated = true;
+          RoleService.navigateToRoleHome(context, openProfile: true);
         }
       }
     });
@@ -80,7 +77,7 @@ class _LoginScreenState extends State<LoginScreen> {
         const SnackBar(content: Text('Login successful!'), backgroundColor: Color(0xFF1B5E37)),
       );
 
-      // TODO: Navigate to Home/Dashboard screen after login success
+      // Navigation is handled by the auth listener in initState (RoleService).
     } catch (e) {
       if (!mounted) return;
 
