@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../services/role_service.dart';
 
 class MerchantProfileScreen extends StatefulWidget {
@@ -10,6 +11,7 @@ class MerchantProfileScreen extends StatefulWidget {
 
 class _MerchantProfileScreenState extends State<MerchantProfileScreen> {
   Map<String, dynamic> _profile = {};
+  String _approvalStatus = 'pending';
   bool _isLoading = true;
 
   @override
@@ -20,9 +22,11 @@ class _MerchantProfileScreenState extends State<MerchantProfileScreen> {
 
   Future<void> _loadProfile() async {
     final profile = await RoleService.getUserProfile();
+    final status = await RoleService.getMerchantApprovalStatus();
     if (mounted) {
       setState(() {
         _profile = profile;
+        _approvalStatus = status;
         _isLoading = false;
       });
     }
@@ -32,12 +36,24 @@ class _MerchantProfileScreenState extends State<MerchantProfileScreen> {
   Widget build(BuildContext context) {
     const primaryColor = Color(0xFF1B5E37);
 
-    final businessName = (_profile['business_name'] ?? 'Kafe Lestari FTMK UTeM').toString();
-    final ownerName = (_profile['owner_name'] ?? _profile['full_name'] ?? 'En. Razak Bin Osman').toString();
-    final campusHub = (_profile['campus_hub'] ?? 'UTeM Kampus Induk (Durian Tunggal)').toString();
-    final ssmNo = (_profile['ssm_number'] ?? _profile['ssm_no'] ?? '002981842-T').toString();
-    final halalStatus = (_profile['halal_status'] ?? 'JAKIM Verified').toString();
-    final phone = (_profile['phone'] ?? _profile['phone_number'] ?? '+60 12-345 6789').toString();
+    final businessName = (_profile['business_name'] ?? 'Kafe Lestari FTMK UTeM')
+        .toString();
+    final ownerName =
+        (_profile['owner_name'] ??
+                _profile['full_name'] ??
+                'En. Razak Bin Osman')
+            .toString();
+    final campusHub =
+        (_profile['campus_hub'] ?? 'UTeM Kampus Induk (Durian Tunggal)')
+            .toString();
+    final ssmNo =
+        (_profile['ssm_number'] ?? _profile['ssm_no'] ?? '002981842-T')
+            .toString();
+    final halalStatus = (_profile['halal_status'] ?? 'JAKIM Verified')
+        .toString();
+    final phone =
+        (_profile['phone'] ?? _profile['phone_number'] ?? '+60 12-345 6789')
+            .toString();
     final email = (_profile['email'] ?? 'merchant@gmail.com').toString();
 
     return Scaffold(
@@ -51,9 +67,7 @@ class _MerchantProfileScreenState extends State<MerchantProfileScreen> {
         elevation: 0.5,
       ),
       body: _isLoading
-          ? const Center(
-              child: CircularProgressIndicator(color: primaryColor),
-            )
+          ? const Center(child: CircularProgressIndicator(color: primaryColor))
           : SingleChildScrollView(
               padding: const EdgeInsets.all(20.0),
               child: Column(
@@ -101,14 +115,26 @@ class _MerchantProfileScreenState extends State<MerchantProfileScreen> {
                                 vertical: 4,
                               ),
                               decoration: BoxDecoration(
-                                color: Colors.green.shade50,
+                                color: _approvalStatus == 'approved'
+                                    ? Colors.green.shade50
+                                    : Colors.orange.shade50,
                                 borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: Colors.green.shade200),
+                                border: Border.all(
+                                  color: _approvalStatus == 'approved'
+                                      ? Colors.green.shade200
+                                      : Colors.orange.shade200,
+                                ),
                               ),
-                              child: const Text(
-                                'Verified',
+                              child: Text(
+                                _approvalStatus == 'approved'
+                                    ? 'Verified'
+                                    : (_approvalStatus == 'rejected'
+                                          ? 'Rejected'
+                                          : 'Pending'),
                                 style: TextStyle(
-                                  color: primaryColor,
+                                  color: _approvalStatus == 'approved'
+                                      ? primaryColor
+                                      : Colors.orange.shade800,
                                   fontWeight: FontWeight.bold,
                                   fontSize: 11,
                                 ),
@@ -150,8 +176,11 @@ class _MerchantProfileScreenState extends State<MerchantProfileScreen> {
                       children: [
                         Row(
                           children: const [
-                            Icon(Icons.verified_user_outlined,
-                                size: 18, color: primaryColor),
+                            Icon(
+                              Icons.verified_user_outlined,
+                              size: 18,
+                              color: primaryColor,
+                            ),
                             SizedBox(width: 8),
                             Text(
                               'Compliance & Food Safety Credentials',
@@ -167,7 +196,9 @@ class _MerchantProfileScreenState extends State<MerchantProfileScreen> {
                         const SizedBox(height: 10),
                         _buildInfoRow(
                           'JAKIM Halal Cert:',
-                          halalStatus.isNotEmpty ? halalStatus : 'Verified Partner',
+                          halalStatus.isNotEmpty
+                              ? halalStatus
+                              : 'Verified Partner',
                           trailingBadge: 'Download PDF',
                         ),
                         const SizedBox(height: 10),
@@ -179,8 +210,11 @@ class _MerchantProfileScreenState extends State<MerchantProfileScreen> {
                         const Divider(height: 24),
                         Row(
                           children: [
-                            const Icon(Icons.location_on_outlined,
-                                size: 16, color: Colors.grey),
+                            const Icon(
+                              Icons.location_on_outlined,
+                              size: 16,
+                              color: Colors.grey,
+                            ),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
@@ -196,8 +230,11 @@ class _MerchantProfileScreenState extends State<MerchantProfileScreen> {
                         const SizedBox(height: 8),
                         Row(
                           children: [
-                            const Icon(Icons.phone_outlined,
-                                size: 16, color: Colors.grey),
+                            const Icon(
+                              Icons.phone_outlined,
+                              size: 16,
+                              color: Colors.grey,
+                            ),
                             const SizedBox(width: 8),
                             Text(
                               phone,
@@ -211,8 +248,11 @@ class _MerchantProfileScreenState extends State<MerchantProfileScreen> {
                         const SizedBox(height: 8),
                         Row(
                           children: [
-                            const Icon(Icons.email_outlined,
-                                size: 16, color: Colors.grey),
+                            const Icon(
+                              Icons.email_outlined,
+                              size: 16,
+                              color: Colors.grey,
+                            ),
                             const SizedBox(width: 8),
                             Text(
                               email,
@@ -241,8 +281,11 @@ class _MerchantProfileScreenState extends State<MerchantProfileScreen> {
                       children: [
                         Row(
                           children: [
-                            Icon(Icons.info_outline,
-                                size: 18, color: Colors.orange.shade800),
+                            Icon(
+                              Icons.info_outline,
+                              size: 18,
+                              color: Colors.orange.shade800,
+                            ),
                             const SizedBox(width: 8),
                             Text(
                               'Operational Policy (Self-Pickup Only)',
@@ -353,4 +396,3 @@ class _MerchantProfileScreenState extends State<MerchantProfileScreen> {
     );
   }
 }
-

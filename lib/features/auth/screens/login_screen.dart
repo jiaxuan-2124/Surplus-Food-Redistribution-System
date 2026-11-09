@@ -32,10 +32,28 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
-    _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((data) {
+    _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((data) async {
       if (data.event == AuthChangeEvent.signedIn && mounted && !_navigated) {
         final user = data.session?.user;
         final hasRole = user?.userMetadata?['role'] != null;
+
+        if (hasRole && await RoleService.isAccountDeactivated()) {
+          await Supabase.instance.client.auth.signOut();
+          if (!mounted) return;
+          ScaffoldMessenger.of(context)
+            ..clearSnackBars()
+            ..showSnackBar(
+              SnackBar(
+                content: const Text(
+                  'This account has been suspended. Please contact the administrator.',
+                ),
+                backgroundColor: Colors.red.shade700,
+              ),
+            );
+          return;
+        }
+
+        if (!mounted || _navigated) return;
 
         if (!hasRole) {
           _navigated = true;
@@ -47,6 +65,12 @@ class _LoginScreenState extends State<LoginScreen> {
         } else {
           // Route to the user's own profile based on role (customer / merchant)
           _navigated = true;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Login successful!'),
+              backgroundColor: Color(0xFF1B5E37),
+            ),
+          );
           RoleService.navigateToRoleHome(context, openProfile: true);
         }
       }
@@ -72,12 +96,7 @@ class _LoginScreenState extends State<LoginScreen> {
         password: _passwordController.text.trim(),
       );
 
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Login successful!'), backgroundColor: Color(0xFF1B5E37)),
-      );
-
-      // Navigation is handled by the auth listener in initState (RoleService).
+      // Navigation and status messages are handled by the auth listener in initState.
     } catch (e) {
       if (!mounted) return;
 

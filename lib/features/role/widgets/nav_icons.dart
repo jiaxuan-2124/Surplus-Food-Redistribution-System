@@ -78,6 +78,79 @@ class SecondPlateNavIcons {
       painter: _StorefrontPainter(color),
     );
   }
+
+  // ---------------------------------------------------------------------------
+  // ADMINISTRATOR ICONS
+  // ---------------------------------------------------------------------------
+
+  /// 1. Approvals: Shield outline with center checkmark + optional green count badge
+  static Widget adminApprovals({
+    required Color color,
+    int pendingCount = 0,
+    double size = 26,
+  }) {
+    Widget icon = CustomPaint(
+      size: Size.square(size),
+      painter: _AdminShieldCheckPainter(color),
+    );
+
+    if (pendingCount > 0) {
+      return Stack(
+        clipBehavior: Clip.none,
+        children: [
+          icon,
+          Positioned(
+            right: -6,
+            top: -4,
+            child: Container(
+              padding: const EdgeInsets.all(3),
+              decoration: const BoxDecoration(
+                color: Color(0xFF1B5E37),
+                shape: BoxShape.circle,
+              ),
+              constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+              child: Center(
+                child: Text(
+                  pendingCount > 99 ? '99+' : '$pendingCount',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                    height: 1.0,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    return icon;
+  }
+
+  /// 2. Listings: Numbered list with lines (1, 2, 3 =)
+  static Widget adminListings({required Color color, double size = 26}) {
+    return CustomPaint(
+      size: Size.square(size),
+      painter: _AdminNumberedListPainter(color),
+    );
+  }
+
+  /// 3. SDG Report: Document sheet with folded corner and horizontal lines
+  static Widget adminSdgReport({required Color color, double size = 26}) {
+    return CustomPaint(
+      size: Size.square(size),
+      painter: _AdminDocReportPainter(color),
+    );
+  }
+
+  /// 4. Account: Two users / RBAC silhouettes
+  static Widget adminAccounts({required Color color, double size = 26}) {
+    return CustomPaint(
+      size: Size.square(size),
+      painter: _AdminTwoUsersPainter(color),
+    );
+  }
 }
 
 // =============================================================================
@@ -107,10 +180,10 @@ class _ExploreCompassPainter extends CustomPainter {
 
     // Tilted diamond needle inside
     final needle = Path()
-      ..moveTo(w * 0.65, h * 0.35) // top-right tip
-      ..lineTo(w * 0.56, h * 0.56) // bottom-right
-      ..lineTo(w * 0.35, h * 0.65) // bottom-left tip
-      ..lineTo(w * 0.44, h * 0.44) // top-left
+      ..moveTo(w * 0.65, h * 0.35)
+      ..lineTo(w * 0.56, h * 0.56)
+      ..lineTo(w * 0.35, h * 0.65)
+      ..lineTo(w * 0.44, h * 0.44)
       ..close();
     canvas.drawPath(needle, paint);
 
@@ -283,7 +356,6 @@ class _SurplusBoxPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
 
-    // Isometric box vertices
     final top = Offset(w * 0.46, h * 0.12);
     final left = Offset(w * 0.12, h * 0.28);
     final right = Offset(w * 0.80, h * 0.28);
@@ -293,33 +365,27 @@ class _SurplusBoxPainter extends CustomPainter {
     final rightMid = Offset(w * 0.80, h * 0.52);
 
     final boxPath = Path()
-      // Top diamond
       ..moveTo(top.dx, top.dy)
       ..lineTo(right.dx, right.dy)
       ..lineTo(center.dx, center.dy)
       ..lineTo(left.dx, left.dy)
       ..close()
-      // Left vertical wall
       ..moveTo(left.dx, left.dy)
       ..lineTo(bottomLeft.dx, bottomLeft.dy)
       ..lineTo(bottomCenter.dx, bottomCenter.dy)
-      // Center vertical seam
       ..moveTo(center.dx, center.dy)
       ..lineTo(bottomCenter.dx, bottomCenter.dy)
-      // Right vertical edge (stops above checkmark)
       ..moveTo(right.dx, right.dy)
       ..lineTo(rightMid.dx, rightMid.dy);
 
     canvas.drawPath(boxPath, paint);
 
-    // Package tape line across top flaps
     canvas.drawLine(
       Offset(w * 0.29, h * 0.20),
       Offset(w * 0.63, h * 0.36),
       paint,
     );
 
-    // Checkmark at bottom-right
     final checkPath = Path()
       ..moveTo(w * 0.58, h * 0.72)
       ..lineTo(w * 0.68, h * 0.82)
@@ -355,26 +421,21 @@ class _QrScannerPainter extends CustomPainter {
     final arm = w * 0.20;
 
     final brackets = Path()
-      // Top-left
       ..moveTo(l, t + arm)
       ..lineTo(l, t)
       ..lineTo(l + arm, t)
-      // Top-right
       ..moveTo(r - arm, t)
       ..lineTo(r, t)
       ..lineTo(r, t + arm)
-      // Bottom-left
       ..moveTo(l, b - arm)
       ..lineTo(l, b)
       ..lineTo(l + arm, b)
-      // Bottom-right
       ..moveTo(r - arm, b)
       ..lineTo(r, b)
       ..lineTo(r, b - arm);
 
     canvas.drawPath(brackets, paint);
 
-    // Horizontal scan line across middle
     canvas.drawLine(
       Offset(l, h * 0.50),
       Offset(r, h * 0.50),
@@ -438,7 +499,6 @@ class _StorefrontPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
 
-    // Awning top trapezoid
     final awningTop = Path()
       ..moveTo(w * 0.16, h * 0.14)
       ..lineTo(w * 0.84, h * 0.14)
@@ -447,12 +507,10 @@ class _StorefrontPainter extends CustomPainter {
       ..close();
     canvas.drawPath(awningTop, paint);
 
-    // Vertical awning stripes
     canvas.drawLine(Offset(w * 0.34, h * 0.14), Offset(w * 0.31, h * 0.34), paint);
     canvas.drawLine(Offset(w * 0.50, h * 0.14), Offset(w * 0.50, h * 0.34), paint);
     canvas.drawLine(Offset(w * 0.66, h * 0.14), Offset(w * 0.69, h * 0.34), paint);
 
-    // 4 Scalloped arches under the awning
     final scallopPath = Path()..moveTo(w * 0.12, h * 0.34);
     final step = (w * 0.76) / 4;
     for (int i = 0; i < 4; i++) {
@@ -465,7 +523,6 @@ class _StorefrontPainter extends CustomPainter {
     }
     canvas.drawPath(scallopPath, paint);
 
-    // Storefront walls and floor
     final walls = Path()
       ..moveTo(w * 0.18, h * 0.42)
       ..lineTo(w * 0.18, h * 0.86)
@@ -473,7 +530,6 @@ class _StorefrontPainter extends CustomPainter {
       ..lineTo(w * 0.82, h * 0.42);
     canvas.drawPath(walls, paint);
 
-    // Door on the left
     final door = Path()
       ..moveTo(w * 0.28, h * 0.86)
       ..lineTo(w * 0.28, h * 0.56)
@@ -481,7 +537,6 @@ class _StorefrontPainter extends CustomPainter {
       ..lineTo(w * 0.46, h * 0.86);
     canvas.drawPath(door, paint);
 
-    // Window on the right
     canvas.drawRect(
       Rect.fromLTRB(w * 0.56, h * 0.56, w * 0.72, h * 0.72),
       paint,
@@ -493,3 +548,198 @@ class _StorefrontPainter extends CustomPainter {
       oldDelegate.color != color;
 }
 
+// -----------------------------------------------------------------------------
+// ADMINISTRATOR PAINTERS
+// -----------------------------------------------------------------------------
+
+class _AdminShieldCheckPainter extends CustomPainter {
+  final Color color;
+  _AdminShieldCheckPainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    // Shield path
+    final shield = Path()
+      ..moveTo(w * 0.50, h * 0.10)
+      ..lineTo(w * 0.82, h * 0.22)
+      ..lineTo(w * 0.82, h * 0.52)
+      ..quadraticBezierTo(w * 0.82, h * 0.80, w * 0.50, h * 0.94)
+      ..quadraticBezierTo(w * 0.18, h * 0.80, w * 0.18, h * 0.52)
+      ..lineTo(w * 0.18, h * 0.22)
+      ..close();
+    canvas.drawPath(shield, paint);
+
+    // Checkmark inside shield
+    final check = Path()
+      ..moveTo(w * 0.34, h * 0.52)
+      ..lineTo(w * 0.46, h * 0.64)
+      ..lineTo(w * 0.66, h * 0.40);
+    canvas.drawPath(check, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _AdminShieldCheckPainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
+class _AdminNumberedListPainter extends CustomPainter {
+  final Color color;
+  _AdminNumberedListPainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    final strokePaint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round;
+
+    final numStyle = TextStyle(
+      color: color,
+      fontSize: size.width * 0.28,
+      fontWeight: FontWeight.bold,
+      height: 1.0,
+    );
+
+    // Numbers: 1, 2, 3 on left
+    const nums = ['1', '2', '3'];
+    final yPositions = [h * 0.12, h * 0.42, h * 0.72];
+
+    for (int i = 0; i < nums.length; i++) {
+      final span = TextSpan(text: nums[i], style: numStyle);
+      final tp = TextPainter(
+        text: span,
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(w * 0.08, yPositions[i]));
+
+      // Line next to number
+      final lineY = yPositions[i] + (tp.height * 0.55);
+      canvas.drawLine(
+        Offset(w * 0.34, lineY),
+        Offset(w * 0.92, lineY),
+        strokePaint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _AdminNumberedListPainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
+class _AdminDocReportPainter extends CustomPainter {
+  final Color color;
+  _AdminDocReportPainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.9
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final l = w * 0.18;
+    final r = w * 0.82;
+    final t = h * 0.12;
+    final b = h * 0.88;
+    final fold = w * 0.22;
+
+    // Document with folded top-right corner
+    final doc = Path()
+      ..moveTo(l, t)
+      ..lineTo(r - fold, t)
+      ..lineTo(r, t + fold)
+      ..lineTo(r, b)
+      ..lineTo(l, b)
+      ..close();
+    canvas.drawPath(doc, paint);
+
+    // Corner fold line
+    final foldPath = Path()
+      ..moveTo(r - fold, t)
+      ..lineTo(r - fold, t + fold)
+      ..lineTo(r, t + fold);
+    canvas.drawPath(foldPath, paint);
+
+    // Horizontal document lines
+    final linePaint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round;
+
+    final lineY = [h * 0.46, h * 0.58, h * 0.70];
+    for (final y in lineY) {
+      canvas.drawLine(Offset(l + 4, y), Offset(r - 4, y), linePaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _AdminDocReportPainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
+class _AdminTwoUsersPainter extends CustomPainter {
+  final Color color;
+  _AdminTwoUsersPainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    // Left user head
+    canvas.drawCircle(Offset(w * 0.36, h * 0.30), w * 0.14, paint);
+
+    // Left user shoulder
+    final leftShoulders = Path()
+      ..moveTo(w * 0.10, h * 0.84)
+      ..lineTo(w * 0.10, h * 0.72)
+      ..quadraticBezierTo(w * 0.10, h * 0.58, w * 0.26, h * 0.58)
+      ..lineTo(w * 0.46, h * 0.58)
+      ..quadraticBezierTo(w * 0.62, h * 0.58, w * 0.62, h * 0.72)
+      ..lineTo(w * 0.62, h * 0.84);
+    canvas.drawPath(leftShoulders, paint);
+
+    // Right user head (slightly shifted and smaller)
+    canvas.drawCircle(Offset(w * 0.68, h * 0.36), w * 0.12, paint);
+
+    // Right user shoulder (offset behind)
+    final rightShoulders = Path()
+      ..moveTo(w * 0.62, h * 0.62)
+      ..lineTo(w * 0.74, h * 0.62)
+      ..quadraticBezierTo(w * 0.88, h * 0.62, w * 0.88, h * 0.74)
+      ..lineTo(w * 0.88, h * 0.84);
+    canvas.drawPath(rightShoulders, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _AdminTwoUsersPainter oldDelegate) =>
+      oldDelegate.color != color;
+}
