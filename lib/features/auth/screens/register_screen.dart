@@ -1,4 +1,3 @@
-
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -63,6 +62,55 @@ class RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
+  // Bolds section headings like "1. Purpose" and item labels like "Food quality:"
+  Widget _buildPolicyContent(String content) {
+    final headingRegex = RegExp(r'^\d+\.\s+[^:]{1,45}$');
+    final labelRegex = RegExp(r'^(\d+\.\s+)([^:]{1,40}:)(\s.*)$');
+
+    const baseStyle = TextStyle(
+      fontSize: 13,
+      height: 1.4,
+      color: Colors.black87,
+    );
+
+    final spans = <TextSpan>[];
+    final lines = content.split('\n');
+
+    for (var i = 0; i < lines.length; i++) {
+      final line = lines[i];
+      final trimmed = line.trim();
+      final isLast = i == lines.length - 1;
+      final newline = isLast ? '' : '\n';
+
+      if (headingRegex.hasMatch(trimmed) && !trimmed.endsWith('.')) {
+        // Section heading
+        spans.add(TextSpan(
+          text: '$line$newline',
+          style: const TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: 15,
+            color: Colors.black,
+          ),
+        ));
+      } else if (labelRegex.hasMatch(trimmed)) {
+        // Numbered item with a bold label
+        final m = labelRegex.firstMatch(trimmed)!;
+        spans.add(TextSpan(text: m.group(1)));
+        spans.add(TextSpan(
+          text: m.group(2),
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ));
+        spans.add(TextSpan(text: '${m.group(3)}$newline'));
+      } else {
+        spans.add(TextSpan(text: '$line$newline'));
+      }
+    }
+
+    return RichText(
+      text: TextSpan(style: baseStyle, children: spans),
+    );
+  }
+
   void _showPolicyDialog(BuildContext context, String title, String content) {
     showDialog(
       context: context,
@@ -71,21 +119,43 @@ class RegisterScreenState extends State<RegisterScreen> {
           borderRadius: BorderRadius.circular(16),
         ),
         backgroundColor: const Color(0xFF1B5E20),
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        title: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Text(
-              title,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 18,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Last updated: 25 October 2026',
+                    style: TextStyle(color: Colors.white70, fontSize: 12),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 4),
-            const Text(
-              'Last updated: 25 October 2026',
-              style: TextStyle(color: Colors.white70, fontSize: 12),
+            const SizedBox(width: 12),
+            Container(
+              width: 48,
+              height: 48,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                color: Color(0xFFFDF9EE),
+              ),
+              child: ClipOval(
+                child: Image.asset(
+                  'assets/logo.png',
+                  fit: BoxFit.cover,
+                ),
+              ),
             ),
           ],
         ),
@@ -98,14 +168,7 @@ class RegisterScreenState extends State<RegisterScreen> {
             borderRadius: BorderRadius.circular(12),
           ),
           child: SingleChildScrollView(
-            child: Text(
-              content,
-              style: const TextStyle(
-                fontSize: 13,
-                height: 1.4,
-                color: Colors.black87,
-              ),
-            ),
+            child: _buildPolicyContent(content),
           ),
         ),
         actions: [
