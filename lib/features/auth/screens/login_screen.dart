@@ -5,6 +5,7 @@ import '../services/auth_service.dart';
 import 'register_screen.dart';
 import 'google_sign_in.dart';
 import 'forgot_password_screen.dart';
+import '../../role/services/role_service.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({Key? key}) : super(key: key);
@@ -31,10 +32,28 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
-    _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((data) {
+    _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((data) async {
       if (data.event == AuthChangeEvent.signedIn && mounted && !_navigated) {
         final user = data.session?.user;
         final hasRole = user?.userMetadata?['role'] != null;
+
+        if (hasRole && await RoleService.isAccountDeactivated()) {
+          await Supabase.instance.client.auth.signOut();
+          if (!mounted) return;
+          ScaffoldMessenger.of(context)
+            ..clearSnackBars()
+            ..showSnackBar(
+              SnackBar(
+                content: const Text(
+                  'This account has been suspended. Please contact the administrator.',
+                ),
+                backgroundColor: Colors.red.shade700,
+              ),
+            );
+          return;
+        }
+
+        if (!mounted || _navigated) return;
 
         if (!hasRole) {
           _navigated = true;
@@ -44,13 +63,15 @@ class _LoginScreenState extends State<LoginScreen> {
             (route) => false,
           );
         } else {
-          // TODO: navigate to the real Home/Dashboard
+          // Route to the user's own profile based on role (customer / merchant)
+          _navigated = true;
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('Signed in!'),
+              content: Text('Login successful!'),
               backgroundColor: Color(0xFF1B5E37),
             ),
           );
+          RoleService.navigateToRoleHome(context, openProfile: true);
         }
       }
     });
@@ -75,12 +96,7 @@ class _LoginScreenState extends State<LoginScreen> {
         password: _passwordController.text.trim(),
       );
 
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Login successful!'), backgroundColor: Color(0xFF1B5E37)),
-      );
-
-      // TODO: Navigate to Home/Dashboard screen after login success
+      // Navigation and status messages are handled by the auth listener in initState.
     } catch (e) {
       if (!mounted) return;
 

@@ -1,0 +1,478 @@
+import 'package:flutter/material.dart';
+import '../services/admin_service.dart';
+
+class AdminApprovalsScreen extends StatefulWidget {
+  final VoidCallback? onPendingCountChanged;
+  const AdminApprovalsScreen({super.key, this.onPendingCountChanged});
+
+  @override
+  State<AdminApprovalsScreen> createState() => _AdminApprovalsScreenState();
+}
+
+class _AdminApprovalsScreenState extends State<AdminApprovalsScreen> {
+  String _selectedFilter = 'All'; // 'All', 'Pending', 'Approved', 'Rejected'
+  List<Map<String, dynamic>> _merchants = [];
+  bool _isLoading = true;
+  final Set<String> _processingIds = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadMerchants();
+  }
+
+  Future<void> _loadMerchants() async {
+    setState(() => _isLoading = true);
+    final data = await AdminService.fetchMerchants();
+    if (mounted) {
+      setState(() {
+        _merchants = data;
+        _isLoading = false;
+      });
+      widget.onPendingCountChanged?.call();
+    }
+  }
+
+  int get _pendingCount =>
+      _merchants.where((m) => m['approval_status'] == 'pending').length;
+
+  List<Map<String, dynamic>> get _filteredMerchants {
+    if (_selectedFilter == 'All') return _merchants;
+    final target = _selectedFilter.toLowerCase();
+    return _merchants.where((m) => m['approval_status'] == target).toList();
+  }
+
+  Future<void> _updateStatus(
+    Map<String, dynamic> merchant,
+    String newStatus,
+  ) async {
+    final userId = merchant['user_id'] as String;
+    setState(() => _processingIds.add(userId));
+
+    final success = await AdminService.updateMerchantApproval(
+      merchantUserId: userId,
+      status: newStatus,
+      businessName: merchant['business_name'] ?? 'Merchant Store',
+      businessAddress: merchant['campus_hub'] ?? 'UTeM Kampus Induk',
+    );
+
+    if (mounted) {
+      setState(() => _processingIds.remove(userId));
+      if (success) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              newStatus == 'approved'
+                  ? 'Merchant approved successfully!'
+                  : newStatus == 'pending'
+                      ? 'Merchant status reset to pending.'
+                      : 'Merchant registration rejected.',
+            ),
+            backgroundColor: newStatus == 'approved'
+                ? const Color(0xFF1B5E37)
+                : newStatus == 'pending'
+                    ? Colors.orange.shade800
+                    : Colors.red,
+          ),
+        );
+        _loadMerchants();
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Failed to update status. Check connection.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const primaryGreen = Color(0xFF1B5E37);
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF9F9F9),
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Page Header
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: const [
+                  Text(
+                    'Merchant Onboarding & Approvals',
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF111111),
+                    ),
+                  ),
+                  SizedBox(height: 6),
+                  Text(
+                    'Verify F&B hygiene ratings, JAKIM Halal credentials, and campus vendor compliance.',
+                    style: TextStyle(fontSize: 13, color: Colors.grey, height: 1.3),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+
+            // Filter Segmented Bar
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade200,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  children: [
+                    _buildFilterTab('All'),
+                    _buildFilterTab(
+                      'Pending',
+                      badgeCount: _pendingCount,
+                    ),
+                    _buildFilterTab('Approved'),
+                    _buildFilterTab('Rejected'),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // Content List
+            Expanded(
+              child: _isLoading
+                  ? const Center(
+                      child: CircularProgressIndicator(color: primaryGreen),
+                    )
+                  : RefreshIndicator(
+                      color: primaryGreen,
+                      onRefresh: _loadMerchants,
+                      child: _filteredMerchants.isEmpty
+                          ? ListView(
+                              children: [
+                                SizedBox(
+                                  height: MediaQuery.of(context).size.height * 0.4,
+                                  child: Center(
+                                    child: Column(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Icon(
+                                          Icons.storefront_outlined,
+                                          size: 54,
+                                          color: Colors.grey.shade400,
+                                        ),
+                                        const SizedBox(height: 12),
+                                        Text(
+                                          'No ${_selectedFilter.toLowerCase()} merchants found',
+                                          style: TextStyle(
+                                            color: Colors.grey.shade600,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            )
+                          : ListView.builder(
+                              padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+                              itemCount: _filteredMerchants.length,
+                              itemBuilder: (context, index) {
+                                return _buildMerchantCard(
+                                  _filteredMerchants[index],
+                                  primaryGreen,
+                                );
+                              },
+                            ),
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFilterTab(String label, {int badgeCount = 0}) {
+    final isSelected = _selectedFilter == label;
+    const primaryGreen = Color(0xFF1B5E37);
+
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => setState(() => _selectedFilter = label),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(
+            color: isSelected ? Colors.white : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+            boxShadow: isSelected
+                ? [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.06),
+                      blurRadius: 4,
+                      offset: const Offset(0, 1),
+                    ),
+                  ]
+                : [],
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                  color: isSelected ? Colors.black87 : Colors.grey.shade600,
+                ),
+              ),
+              if (badgeCount > 0) ...[
+                const SizedBox(width: 4),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                  decoration: const BoxDecoration(
+                    color: primaryGreen,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Text(
+                    '$badgeCount',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMerchantCard(Map<String, dynamic> m, Color primaryGreen) {
+    final status = (m['approval_status'] ?? 'pending').toString().toLowerCase();
+    final isPending = status == 'pending';
+    final isApproved = status == 'approved';
+    final isRejected = status == 'rejected';
+    final userId = m['user_id'] as String;
+    final isProcessing = _processingIds.contains(userId);
+
+    Color badgeBg = Colors.orange.shade50;
+    Color badgeText = Colors.orange.shade800;
+    Color badgeBorder = Colors.orange.shade200;
+    String badgeLabel = 'Pending';
+
+    if (isApproved) {
+      badgeBg = Colors.green.shade50;
+      badgeText = primaryGreen;
+      badgeBorder = Colors.green.shade200;
+      badgeLabel = 'Approved';
+    } else if (isRejected) {
+      badgeBg = Colors.red.shade50;
+      badgeText = Colors.red.shade700;
+      badgeBorder = Colors.red.shade200;
+      badgeLabel = 'Rejected';
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.grey.shade200),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.02),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Top Row: Icon + Names + Badge
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade100,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.grey.shade200),
+                ),
+                child: const Icon(
+                  Icons.storefront_outlined,
+                  color: Colors.grey,
+                  size: 24,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      m['business_name'] ?? 'Merchant Store',
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Owner: ${m['owner_name']} · ${m['campus_hub']}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.grey.shade600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: badgeBg,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: badgeBorder),
+                ),
+                child: Text(
+                  badgeLabel,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: badgeText,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+
+          // Details List
+          _buildRow('SSM Business No:', m['ssm_number'] ?? '002891942-T'),
+          const SizedBox(height: 4),
+          _buildRow(
+            'JAKIM Halal Cert:',
+            m['halal_status'] ?? 'JAKIM.700-2/3/1 042-08/2024',
+            valueColor: primaryGreen,
+          ),
+          const SizedBox(height: 4),
+          _buildRow('Hygiene Grade:', m['hygiene_grade'] ?? 'Grade A'),
+
+          // Note banner if pending (shows merchant's justification if re-applied)
+          if (isPending) ...[
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.grey.shade100,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                'Note: ${m['note'] ?? 'Application submitted today. Awaiting admin review.'}',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontStyle: FontStyle.italic,
+                  color: Colors.grey.shade700,
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // Action Buttons Row (Approve / Reject)
+            isProcessing
+                ? const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(8.0),
+                      child: CircularProgressIndicator(color: Color(0xFF1B5E37)),
+                    ),
+                  )
+                : Row(
+                    children: [
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: primaryGreen,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            padding: const EdgeInsets.symmetric(vertical: 11),
+                            elevation: 0,
+                          ),
+                          onPressed: () => _updateStatus(m, 'approved'),
+                          icon: const Icon(Icons.check, size: 16, color: Colors.white),
+                          label: const Text(
+                            'Approve Merchant',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            side: BorderSide(color: Colors.grey.shade300),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            padding: const EdgeInsets.symmetric(vertical: 11),
+                          ),
+                          onPressed: () => _updateStatus(m, 'rejected'),
+                          icon: const Icon(Icons.close, size: 16, color: Colors.black87),
+                          label: const Text(
+                            'Reject',
+                            style: TextStyle(
+                              color: Colors.black87,
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRow(String label, String value, {Color? valueColor}) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          label,
+          style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+        ),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.bold,
+            color: valueColor ?? Colors.black87,
+          ),
+        ),
+      ],
+    );
+  }
+}
