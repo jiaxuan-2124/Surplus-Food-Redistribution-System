@@ -139,13 +139,36 @@ class AdminService {
 
       List<dynamic> merchants = [];
       try {
-        merchants = await _supabase.from('merchants').select('user_id, business_name, business_address');
+        merchants = await _supabase
+            .from('merchants')
+            .select('user_id, business_name, business_address, approval_status');
       } catch (_) {}
 
       final Map<String, Map<String, dynamic>> merchantsMap = {
         for (var m in merchants)
-          if (m['user_id'] != null) m['user_id'].toString(): Map<String, dynamic>.from(m)
+          if (m['user_id'] != null)
+            m['user_id'].toString(): Map<String, dynamic>.from(m)
       };
+
+      // Fetch suspension history grouped by user_id
+      final Map<String, List<Map<String, dynamic>>> suspensionsMap = {};
+      try {
+        final List<dynamic> suspensions = await _supabase
+            .from('user_suspensions')
+            .select()
+            .order('suspended_at', ascending: false);
+
+        for (var s in suspensions) {
+          final uid = s['user_id']?.toString() ?? '';
+          if (uid.isNotEmpty) {
+            suspensionsMap.putIfAbsent(uid, () => []).add(
+                  Map<String, dynamic>.from(s),
+                );
+          }
+        }
+      } catch (_) {
+        // Table may not be created yet
+      }
 
       final List<Map<String, dynamic>> result = [];
 
@@ -154,27 +177,52 @@ class AdminService {
         final role = (u['role'] ?? 'customer').toString().toLowerCase();
         final email = (u['email'] ?? '').toString();
         final fullName = (u['full_name'] ?? 'User').toString();
-        final matricNo = u['matric_no'] ?? u['username'] ?? '';
+        final username = (u['username'] ?? '').toString();
+        final phone = (u['phone_number'] ?? '').toString();
+        final createdAt = u['created_at']?.toString();
+        final deletedAt = u['deleted_at']?.toString();
         final isSuspended = u['is_deleted'] == true || u['deleted_at'] != null;
 
+        final mData = merchantsMap[userId];
         String location = 'UTeM Kampus Induk';
         if (role == 'merchant') {
-          final mData = merchantsMap[userId];
-          location = (mData?['business_name'] ?? u['campus_hub'] ?? 'Kafe Lestari FTMK, UTeM').toString();
+          location = (mData?['business_name'] ??
+                  u['campus_hub'] ??
+                  'Kafe Lestari FTMK, UTeM')
+              .toString();
         } else if (role == 'administrator') {
           location = 'FTMK Building, UTeM Durian Tunggal';
         } else {
           location = (u['campus_hub'] ?? 'UTeM Kampus Induk').toString();
         }
 
+        final history = List<Map<String, dynamic>>.from(
+          suspensionsMap[userId] ?? const [],
+        );
+        if (history.isEmpty && isSuspended) {
+          history.add({
+            'reason': 'Account suspended by administrator',
+            'suspended_at': deletedAt ?? createdAt,
+            'lifted_at': null,
+          });
+        }
+
         result.add({
           'user_id': userId,
           'full_name': fullName,
+          'username': username,
+          'phone_number': phone,
           'role': role, // 'customer', 'merchant', 'administrator'
           'email': email,
           'location': location,
-          'matric_no': matricNo.toString().isNotEmpty ? matricNo.toString() : null,
+          'campus_hub': mData?['business_address'] ?? u['campus_hub'] ?? 'UTeM Kampus Induk',
+          'business_name': mData?['business_name'],
+          'approval_status': mData?['approval_status'],
+          'created_at': createdAt,
+          'deleted_at': deletedAt,
           'is_suspended': isSuspended,
+          'suspension_count': history.length,
+          'suspension_history': history,
         });
       }
 
@@ -185,16 +233,45 @@ class AdminService {
     }
   }
 
-  /// Suspends or unsuspends a user account by toggling `is_deleted` in `public.users`.
+  /// Suspends or unsuspends a user account by toggling `is_deleted` in `public.users`
+  /// and recording the suspension reason / lift timestamp in `public.user_suspensions`.
   static Future<bool> setUserSuspended({
     required String userId,
     required bool suspend,
+    String? reason,
   }) async {
     try {
+      final currentAdmin = _supabase.auth.currentUser;
+
       await _supabase
           .from('users')
           .update({'is_deleted': suspend})
           .eq('user_id', userId);
+
+      // Record in public.user_suspensions if table exists
+      try {
+        if (suspend) {
+          await _supabase.from('user_suspensions').insert({
+            'user_id': userId,
+            'reason': (reason != null && reason.trim().isNotEmpty)
+                ? reason.trim()
+                : 'Policy violation',
+            'suspended_by': currentAdmin?.id,
+          });
+        } else {
+          await _supabase
+              .from('user_suspensions')
+              .update({
+                'lifted_at': DateTime.now().toUtc().toIso8601String(),
+                'lifted_by': currentAdmin?.id,
+              })
+              .eq('user_id', userId)
+              .filter('lifted_at', 'is', null);
+        }
+      } catch (e) {
+        debugPrint('Note: user_suspensions log skipped ($e)');
+      }
+
       return true;
     } catch (e) {
       debugPrint('Error updating user suspension status: $e');

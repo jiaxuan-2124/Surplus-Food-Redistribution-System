@@ -181,6 +181,37 @@ where not exists (
 )
 on conflict do nothing;
 
+--------------------------------------------------------------------------------
+-- 5. USER SUSPENSION HISTORY TABLE (public.user_suspensions)
+--    Tracks how many times a user has been suspended, the reason for each
+--    suspension, when it occurred, and when it was lifted.
+--------------------------------------------------------------------------------
+create table if not exists public.user_suspensions (
+  suspension_id uuid primary key default uuid_generate_v4(),
+  user_id uuid not null references public.users(user_id) on delete cascade,
+  reason text not null,
+  suspended_by uuid references public.users(user_id) on delete set null,
+  suspended_at timestamp with time zone not null default timezone('utc'::text, now()),
+  lifted_at timestamp with time zone,
+  lifted_by uuid references public.users(user_id) on delete set null
+);
+
+alter table public.user_suspensions enable row level security;
+
+drop policy if exists "Admins can manage user_suspensions" on public.user_suspensions;
+create policy "Admins can manage user_suspensions"
+  on public.user_suspensions for all
+  to authenticated
+  using (public.is_admin())
+  with check (public.is_admin());
+
+drop policy if exists "Users can view own suspensions" on public.user_suspensions;
+create policy "Users can view own suspensions"
+  on public.user_suspensions for select
+  to authenticated
+  using (auth.uid() = user_id);
+
+
 
 
 

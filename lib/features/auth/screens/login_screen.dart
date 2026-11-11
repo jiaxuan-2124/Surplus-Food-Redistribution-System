@@ -38,15 +38,17 @@ class _LoginScreenState extends State<LoginScreen> {
         final hasRole = user?.userMetadata?['role'] != null;
 
         if (hasRole && await RoleService.isAccountDeactivated()) {
+          final reason = await RoleService.getLatestSuspensionReason();
           await Supabase.instance.client.auth.signOut();
           if (!mounted) return;
+          final message = (reason != null && reason.isNotEmpty)
+              ? 'Account suspended: $reason. Please contact the administrator.'
+              : 'This account has been suspended. Please contact the administrator.';
           ScaffoldMessenger.of(context)
             ..clearSnackBars()
             ..showSnackBar(
               SnackBar(
-                content: const Text(
-                  'This account has been suspended. Please contact the administrator.',
-                ),
+                content: Text(message),
                 backgroundColor: Colors.red.shade700,
               ),
             );
