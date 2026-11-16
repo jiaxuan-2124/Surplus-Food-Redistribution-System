@@ -56,6 +56,29 @@ class RoleService {
     return false;
   }
 
+  /// Fetches the latest suspension reason for the current user, if available.
+  static Future<String?> getLatestSuspensionReason() async {
+    final user = currentUser;
+    if (user == null) return null;
+
+    try {
+      final rows = await _supabase
+          .from('user_suspensions')
+          .select('reason, suspended_at')
+          .eq('user_id', user.id)
+          .order('suspended_at', ascending: false)
+          .limit(1);
+
+      if (rows.isNotEmpty) {
+        final reason = rows.first['reason']?.toString().trim();
+        if (reason != null && reason.isNotEmpty) {
+          return reason;
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
   /// Resolves the role of the current user: 'customer', 'merchant', 'administrator', or null.
   static Future<String?> getUserRole() async {
     final user = currentUser;
@@ -291,17 +314,19 @@ class RoleService {
     bool openProfile = false,
   }) async {
     if (await isAccountDeactivated()) {
+      final reason = await getLatestSuspensionReason();
       try {
         await _supabase.auth.signOut();
       } catch (_) {}
       if (!context.mounted) return;
+      final message = (reason != null && reason.isNotEmpty)
+          ? 'Account suspended: $reason. Please contact the administrator.'
+          : 'This account has been suspended. Please contact the administrator.';
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
         ..showSnackBar(
           SnackBar(
-            content: const Text(
-              'This account has been suspended. Please contact the administrator.',
-            ),
+            content: Text(message),
             backgroundColor: Colors.red.shade700,
           ),
         );
