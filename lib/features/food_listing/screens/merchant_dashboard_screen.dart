@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../models/food_listing.dart';
 import '../services/listing_service.dart';
@@ -17,10 +18,54 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen> {
 
   final _svc = ListingService();
   late final Stream<List<FoodListing>> _stream = _svc.watchMyListings();
+  late final Stream<double> _revenueStream = _svc.watchMyRevenue();
+
+  // Re-checks expiry while the screen is open (the stream doesn't re-emit as time passes)
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
 
   void _snack(String msg) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  Future<void> _showExpiredDialog(FoodListing l) async {
+    final edit = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Listing expired'),
+        content: const Text(
+          'This listing has expired. Please change the pickup start time '
+              'and end time to a future time to make it active again.',
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: _green),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Change times')),
+        ],
+      ),
+    );
+    if (edit == true && mounted) {
+      Navigator.push(context,
+          MaterialPageRoute(builder: (_) => PostFoodScreen(existing: l)));
+    }
   }
 
   Future<void> _confirmDelete(FoodListing l) async {
@@ -69,18 +114,33 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen> {
 
           final items = snap.data!;
           final live = items.where((l) =>
-          l.status == ListingStatus.active || l.status == ListingStatus.lowStock);
+          l.displayStatus == ListingStatus.active ||
+              l.displayStatus == ListingStatus.lowStock);
           final portions = live.fold<int>(0, (s, l) => s + l.quantityAvailable);
 
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
               Row(children: [
-                StatCard(value: '${live.length}', label: 'Active Listings'),
+                Expanded(
+                    child: StatCard(
+                        value: '${live.length}', label: 'Active Listings')),
                 const SizedBox(width: 8),
-                StatCard(value: '$portions', label: 'Portions Left'),
+                Expanded(
+                    child:
+                    StatCard(value: '$portions', label: 'Portions Left')),
                 const SizedBox(width: 8),
-                const StatCard(value: 'RM0', label: 'Revenue Saved'), // TODO: reservations
+                Expanded(
+                  child: StreamBuilder<double>(
+                    stream: _revenueStream,
+                    builder: (context, rev) => StatCard(
+                      value: rev.hasError
+                          ? '-'
+                          : 'RM${(rev.data ?? 0).toStringAsFixed(2)}',
+                      label: 'Revenue Saved',
+                    ),
+                  ),
+                ),
               ]),
               const SizedBox(height: 20),
               Row(children: [
@@ -103,6 +163,9 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen> {
                 ),
               ...items.map((l) => MerchantListingTile(
                 listing: l,
+                onTap: l.displayStatus == ListingStatus.expired
+                    ? () => _showExpiredDialog(l)
+                    : null,
                 onEdit: () => Navigator.push(context,
                     MaterialPageRoute(builder: (_) => PostFoodScreen(existing: l))),
                 onDelete: () => _confirmDelete(l),

@@ -66,5 +66,9 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSPhotoLibraryUsageDescription</key>
+    <string>SecondPlate needs access to your photos so you can add a picture of your food listing.</string>
+    <key>NSCameraUsageDescription</key>
+    <string>SecondPlate needs access to your camera so you can take a picture of your food listing.</string>
 </dict>
 </plist>

@@ -40,69 +40,154 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     }
   }
 
+  /// Full-screen photo viewer (pinch to zoom).
+  void _openFullImage(String url) {
+    Navigator.of(context).push(MaterialPageRoute(
+      fullscreenDialog: true,
+      builder: (_) => Scaffold(
+        backgroundColor: Colors.black,
+        appBar: AppBar(
+          backgroundColor: Colors.black,
+          foregroundColor: Colors.white,
+          elevation: 0,
+        ),
+        body: Center(
+          child: InteractiveViewer(
+            minScale: 1,
+            maxScale: 5,
+            child: Image.network(
+              url,
+              fit: BoxFit.contain,
+              loadingBuilder: (context, child, progress) => progress == null
+                  ? child
+                  : const Center(
+                  child: CircularProgressIndicator(color: Colors.white)),
+              errorBuilder: (_, __, ___) => const Icon(
+                  Icons.broken_image_outlined,
+                  color: Colors.white54,
+                  size: 48),
+            ),
+          ),
+        ),
+      ),
+    ));
+  }
+
+  Widget _sheetImage(FoodListing l) {
+    final url = l.imageUrl;
+    if (url == null || url.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: GestureDetector(
+        onTap: () => _openFullImage(url),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(14),
+          child: AspectRatio(
+            aspectRatio: 4 / 3, // much taller than before (was a fixed 180 px)
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Image.network(
+                  url,
+                  fit: BoxFit.cover,
+                  loadingBuilder: (context, child, progress) => progress == null
+                      ? child
+                      : Container(
+                      color: const Color(0xFFE5E7EB),
+                      alignment: Alignment.center,
+                      child: const CircularProgressIndicator(strokeWidth: 2)),
+                  errorBuilder: (_, __, ___) => Container(
+                    color: const Color(0xFFE5E7EB),
+                    alignment: Alignment.center,
+                    child: const Icon(Icons.broken_image_outlined,
+                        color: Colors.black38),
+                  ),
+                ),
+                Positioned(
+                  right: 8,
+                  bottom: 8,
+                  child: Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: const BoxDecoration(
+                        color: Colors.black54, shape: BoxShape.circle),
+                    child: const Icon(Icons.zoom_out_map,
+                        size: 18, color: Colors.white),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   void _openDetails(FoodListing l) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (sheetContext) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(l.category,
-                style: const TextStyle(fontSize: 12, color: Colors.black54)),
-            const SizedBox(height: 4),
-            Text(l.foodName,
-                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-            if (l.description != null && l.description!.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(l.description!, style: const TextStyle(color: Colors.black54)),
-            ],
-            const SizedBox(height: 14),
-            Row(children: [
-              const Icon(Icons.schedule, size: 18, color: Color(0xFFD97706)),
-              const SizedBox(width: 6),
-              Text('Pickup: ${l.pickupLabel}'),
-            ]),
-            const SizedBox(height: 6),
-            Row(children: [
-              const Icon(Icons.inventory_2_outlined, size: 18, color: Colors.black54),
-              const SizedBox(width: 6),
-              Text('${l.quantityAvailable} portions left'),
-            ]),
-            const SizedBox(height: 14),
-            Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Text(l.priceLabel,
-                  style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
-              if (l.hasDiscount) ...[
-                const SizedBox(width: 8),
-                Text(l.originalPriceLabel,
-                    style: const TextStyle(
-                        color: Colors.black45,
-                        decoration: TextDecoration.lineThrough)),
-                const SizedBox(width: 8),
-                Text('-${l.discountPercent}%',
-                    style: const TextStyle(
-                        fontWeight: FontWeight.w700, color: Color(0xFFD97706))),
+      builder: (sheetContext) => SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _sheetImage(l),
+              Text(l.category,
+                  style: const TextStyle(fontSize: 12, color: Colors.black54)),
+              const SizedBox(height: 4),
+              Text(l.foodName,
+                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+              if (l.description != null && l.description!.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(l.description!, style: const TextStyle(color: Colors.black54)),
               ],
-            ]),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: _green),
-                onPressed: () {
-                  Navigator.pop(sheetContext);
-                  _reserve(l);
-                },
-                child: const Text('Reserve'),
+              const SizedBox(height: 14),
+              Row(children: [
+                const Icon(Icons.schedule, size: 18, color: Color(0xFFD97706)),
+                const SizedBox(width: 6),
+                Text('Pickup: ${l.pickupLabel}'),
+              ]),
+              const SizedBox(height: 6),
+              Row(children: [
+                const Icon(Icons.inventory_2_outlined, size: 18, color: Colors.black54),
+                const SizedBox(width: 6),
+                Text('${l.quantityAvailable} portions left'),
+              ]),
+              const SizedBox(height: 14),
+              Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Text(l.priceLabel,
+                    style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+                if (l.hasDiscount) ...[
+                  const SizedBox(width: 8),
+                  Text(l.originalPriceLabel,
+                      style: const TextStyle(
+                          color: Colors.black45,
+                          decoration: TextDecoration.lineThrough)),
+                  const SizedBox(width: 8),
+                  Text('-${l.discountPercent}%',
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w700, color: Color(0xFFD97706))),
+                ],
+              ]),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(backgroundColor: _green),
+                  onPressed: () {
+                    Navigator.pop(sheetContext);
+                    _reserve(l);
+                  },
+                  child: const Text('Reserve'),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

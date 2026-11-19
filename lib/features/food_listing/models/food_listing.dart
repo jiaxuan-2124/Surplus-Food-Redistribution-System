@@ -47,6 +47,15 @@ class FoodListing {
   bool get isFree => donation || price == 0;
   bool get isExpired => DateTime.now().isAfter(pickupEnd);
 
+  /// Status as shown in the UI: a live listing past its deadline counts as
+  /// expired immediately, without waiting for the database job to run.
+  ListingStatus get displayStatus {
+    final live = status == ListingStatus.active ||
+        status == ListingStatus.lowStock ||
+        status == ListingStatus.soldOut;
+    return (live && isExpired) ? ListingStatus.expired : status;
+  }
+
   bool get hasDiscount => originalPrice != null && originalPrice! > price;
   int get discountPercent => hasDiscount
       ? (((originalPrice! - price) / originalPrice!) * 100).round()

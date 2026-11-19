@@ -1,5 +1,7 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/food_listing.dart';
 import '../services/listing_service.dart';
@@ -28,6 +30,7 @@ class _PostFoodScreenState extends State<PostFoodScreen> {
 
   final _formKey = GlobalKey<FormState>();
   final _service = ListingService();
+  final _picker = ImagePicker();
 
   final _nameCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
@@ -41,6 +44,12 @@ class _PostFoodScreenState extends State<PostFoodScreen> {
   TimeOfDay? _start;
   TimeOfDay? _end;
   bool _saving = false;
+
+  // ---- photo (one per listing) ----
+  Uint8List? _newBytes; // freshly picked, not uploaded yet
+  String _newName = 'photo.jpg';
+  String? _existingImageUrl; // already saved on this listing
+  bool _removeImage = false; // merchant tapped "Remove"
 
   bool get _isEdit => widget.existing != null;
 
@@ -56,9 +65,17 @@ class _PostFoodScreenState extends State<PostFoodScreen> {
       _qtyCtrl.text = e.quantityAvailable.toString();
       _category = e.category;
       _donation = e.donation;
-      _date = DateTime(e.pickupStart.year, e.pickupStart.month, e.pickupStart.day);
-      _start = TimeOfDay.fromDateTime(e.pickupStart);
-      _end = TimeOfDay.fromDateTime(e.pickupEnd);
+      _existingImageUrl = e.imageUrl;
+      if (e.isExpired) {
+        // Expired listing: merchant must choose new future times
+        _date = DateTime.now();
+        _start = null;
+        _end = null;
+      } else {
+        _date = DateTime(e.pickupStart.year, e.pickupStart.month, e.pickupStart.day);
+        _start = TimeOfDay.fromDateTime(e.pickupStart);
+        _end = TimeOfDay.fromDateTime(e.pickupEnd);
+      }
     }
   }
 
@@ -175,9 +192,119 @@ class _PostFoodScreenState extends State<PostFoodScreen> {
         ),
       );
 
+  // ---------- photo ----------
+  Future<void> _chooseImageSource() async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.photo_camera_outlined),
+            title: const Text('Take a photo'),
+            onTap: () => Navigator.pop(ctx, ImageSource.camera),
+          ),
+          ListTile(
+            leading: const Icon(Icons.photo_library_outlined),
+            title: const Text('Choose from gallery'),
+            onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+          ),
+        ]),
+      ),
+    );
+    if (source != null) await _pickImage(source);
+  }
+
+  Future<void> _pickImage(ImageSource source) async {
+    try {
+      // Resize + compress so each photo is ~100-300 KB instead of several MB.
+      // This keeps the free storage quota lasting for hundreds of listings.
+      final x = await _picker.pickImage(
+        source: source,
+        maxWidth: 1280,
+        maxHeight: 1280,
+        imageQuality: 75,
+      );
+      if (x == null) return;
+      final bytes = await x.readAsBytes();
+      if (bytes.length > ListingService.maxImageBytes) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Photo is too large (max 5 MB).')));
+        return;
+      }
+      setState(() {
+        _newBytes = bytes;
+        _newName = x.name;
+        _removeImage = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Could not pick photo: $e')));
+    }
+  }
+
+  Widget _imagePlaceholder() => Container(
+    color: _fieldBg,
+    alignment: Alignment.center,
+    child: const Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.add_a_photo_outlined, size: 32, color: Colors.black45),
+        SizedBox(height: 6),
+        Text('Tap to add a photo', style: TextStyle(color: Colors.black45)),
+      ],
+    ),
+  );
+
+  Widget _imageSection() {
+    final hasNew = _newBytes != null;
+    final hasOld =
+        !_removeImage && _existingImageUrl != null && _existingImageUrl!.isNotEmpty;
+
+    final Widget preview;
+    if (hasNew) {
+      preview = Image.memory(_newBytes!, fit: BoxFit.cover);
+    } else if (hasOld) {
+      preview = Image.network(_existingImageUrl!,
+          fit: BoxFit.cover, errorBuilder: (_, __, ___) => _imagePlaceholder());
+    } else {
+      preview = _imagePlaceholder();
+    }
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _label('Food Photo (max 5 MB)'),
+      GestureDetector(
+        onTap: _saving ? null : _chooseImageSource,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: SizedBox(height: 180, width: double.infinity, child: preview),
+        ),
+      ),
+      if (hasNew || hasOld)
+        TextButton.icon(
+          onPressed: _saving ? null : _chooseImageSource,
+          icon: const Icon(Icons.swap_horiz, size: 18),
+          label: const Text('Change photo'),
+        ),
+    ]);
+  }
+
   // ---------- submit ----------
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
+
+    // Photo is required: either a newly picked one or the saved one.
+    final hasPhoto = _newBytes != null ||
+        (!_removeImage &&
+            _existingImageUrl != null &&
+            _existingImageUrl!.isNotEmpty);
+    if (!hasPhoto) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Please add a photo of the food')));
+      return;
+    }
+
     final timeError = _validateTimes();
     if (timeError != null) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(timeError)));
@@ -185,13 +312,22 @@ class _PostFoodScreenState extends State<PostFoodScreen> {
     }
 
     setState(() => _saving = true);
+    String? uploadedUrl; // so we can clean up if saving the row fails
     try {
+      // 1. Upload the new photo (if any)
+      String? imageUrl = _removeImage ? null : _existingImageUrl;
+      if (_newBytes != null) {
+        uploadedUrl = await _service.uploadImage(_newBytes!, _newName);
+        imageUrl = uploadedUrl;
+      }
+
       final uid = Supabase.instance.client.auth.currentUser!.id;
       final listing = FoodListing(
         merchantId: uid,
         foodName: _nameCtrl.text.trim(),
         category: _category,
         description: _descCtrl.text.trim().isEmpty ? null : _descCtrl.text.trim(),
+        imageUrl: imageUrl,
         originalPrice: double.parse(_origCtrl.text),
         price: _donation ? 0 : double.parse(_priceCtrl.text),
         quantityAvailable: int.parse(_qtyCtrl.text),
@@ -200,10 +336,16 @@ class _PostFoodScreenState extends State<PostFoodScreen> {
         pickupEnd: _at(_end!),
       );
 
+      // 2. Save the listing row
       if (_isEdit) {
         await _service.updateListing(widget.existing!.listingId, listing);
       } else {
         await _service.createListing(listing);
+      }
+
+      // 3. Remove the old photo so each listing only ever keeps one file
+      if (_isEdit && (_newBytes != null || _removeImage)) {
+        await _service.deleteImage(widget.existing!.imageUrl);
       }
 
       if (!mounted) return;
@@ -212,6 +354,7 @@ class _PostFoodScreenState extends State<PostFoodScreen> {
       ));
       Navigator.pop(context, true);
     } catch (e) {
+      await _service.deleteImage(uploadedUrl); // don't leave an orphan file
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text('Could not save. Is your merchant account approved?\n$e')));
@@ -237,8 +380,7 @@ class _PostFoodScreenState extends State<PostFoodScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
             children: [
-              const Text('Clear unsold inventory before closing to reduce food waste.',
-                  style: TextStyle(color: Colors.black54)),
+              _imageSection(),
               const SizedBox(height: 16),
 
               _label('Food Item Name *'),

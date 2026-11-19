@@ -12,6 +12,28 @@ class ListingCard extends StatelessWidget {
 
   static const _orange = Color(0xFFD97706);
 
+  Widget _fallback() => const Center(
+    child: Icon(Icons.fastfood_outlined, size: 32, color: Colors.black26),
+  );
+
+  Widget _image(FoodListing l) {
+    final url = l.imageUrl;
+    if (url == null || url.isEmpty) return _fallback();
+    return Image.network(
+      url,
+      fit: BoxFit.cover,
+      cacheWidth: 252, // decode small: the thumbnail is only 84 logical px
+      loadingBuilder: (context, child, progress) => progress == null
+          ? child
+          : const Center(
+          child: SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2))),
+      errorBuilder: (_, __, ___) => _fallback(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = listing;
@@ -31,18 +53,14 @@ class ListingCard extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Image placeholder
+                // Food photo
                 ClipRRect(
                   borderRadius: BorderRadius.circular(8),
                   child: Container(
                     width: 84,
                     height: 84,
                     color: const Color(0xFFE5E7EB),
-                    child: l.imageUrl != null
-                        ? Image.network(l.imageUrl!,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => const SizedBox.shrink())
-                        : null,
+                    child: _image(l),
                   ),
                 ),
                 const SizedBox(width: 12),
