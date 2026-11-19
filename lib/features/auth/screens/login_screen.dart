@@ -73,7 +73,7 @@ class _LoginScreenState extends State<LoginScreen> {
               backgroundColor: Color(0xFF1B5E37),
             ),
           );
-          RoleService.navigateToRoleHome(context, openProfile: false);
+          RoleService.navigateToRoleHome(context, openProfile: true);
         }
       }
     });

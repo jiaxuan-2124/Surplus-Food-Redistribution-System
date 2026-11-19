@@ -4,7 +4,6 @@ import '../widgets/nav_icons.dart';
 import '../services/admin_service.dart';
 import 'admin_approvals_screen.dart';
 import 'admin_accounts_screen.dart';
-import '../../food_listing/screens/admin_listing_moderation_screen.dart';
 
 /// Administrator Main Dashboard with 4 tabs matching the Figma design:
 /// 1. Approvals (Merchant Onboarding & Approvals - Live)
@@ -47,7 +46,11 @@ class _AdminMainScreenState extends State<AdminMainScreen> {
 
     final tabs = [
       AdminApprovalsScreen(onPendingCountChanged: _refreshPendingCount),
-      const AdminListingModerationScreen(),
+      const _PlaceholderTab(
+        title: 'Listings',
+        iconWidget: null,
+        note: 'Campus Listing Moderation',
+      ),
       const _PlaceholderTab(
         title: 'SDG Report',
         iconWidget: null,

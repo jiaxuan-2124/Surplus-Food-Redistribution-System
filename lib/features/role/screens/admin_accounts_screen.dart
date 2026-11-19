@@ -21,7 +21,7 @@ class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
 
   static const List<String> _presetReasons = [
     'Selling expired or unsafe food',
-    'Fake or misleading food_listing',
+    'Fake or misleading food listing',
     'Repeated no-show pickups',
     'Abusive behaviour / policy violation',
   ];
