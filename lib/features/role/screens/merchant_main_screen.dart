@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../widgets/nav_icons.dart';
 import 'merchant_profile_screen.dart';
+import '../../food_listing/screens/merchant_dashboard_screen.dart';
 
 /// Merchant shell (Figma row 2): Surplus | QR Scan | Insights | My Store.
 class MerchantMainScreen extends StatefulWidget {
@@ -16,11 +17,7 @@ class _MerchantMainScreenState extends State<MerchantMainScreen> {
   late int _index = widget.initialIndex;
 
   static const List<Widget> _tabs = [
-    _PlaceholderTab(
-      title: 'Surplus',
-      icon: Icons.inventory_2_outlined,
-      note: 'Surplus inventory listings',
-    ),
+    MerchantDashboardScreen(),
     _PlaceholderTab(
       title: 'QR Scan',
       icon: Icons.qr_code_scanner,
