@@ -553,9 +553,6 @@ class _PostFoodScreenState extends State<PostFoodScreen> {
   }
 }
 
-
-/// TNG-style money input: always shows 0.00 and digits shift in from the right
-/// (type 1 -> 0.01, 2 -> 0.12, 3 -> 1.23). Backspace shifts them back out.
 class _MoneyInputFormatter extends TextInputFormatter {
   static const _maxDigits = 7; // up to RM 99,999.99
 

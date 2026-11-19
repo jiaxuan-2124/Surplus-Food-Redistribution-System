@@ -114,7 +114,6 @@ class FoodListing {
     'expiry_date': expiryDate.toUtc().toIso8601String(),
   };
 
-  /// Edit flow: no merchant_id, no status (the DB trigger controls status).
   Map<String, dynamic> toUpdateMap() => {
     'food_name': foodName,
     'category': category,

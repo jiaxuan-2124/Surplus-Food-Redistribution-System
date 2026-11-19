@@ -4,7 +4,6 @@ import '../services/listing_service.dart';
 import '../widgets/status_chip.dart';
 
 /// Admin moderation: browse/search all live listings and delete inappropriate ones.
-/// (Listings need no approval. Only merchant accounts are approved, in the Approvals tab.)
 class AdminListingModerationScreen extends StatefulWidget {
   const AdminListingModerationScreen({super.key});
 

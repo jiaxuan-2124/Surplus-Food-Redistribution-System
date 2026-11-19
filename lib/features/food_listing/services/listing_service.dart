@@ -120,7 +120,7 @@ class ListingService {
     await deleteImage(url);
   }
 
-  // ---------- ADMIN (moderation = delete only) ----------
+  // ---------- ADMIN ----------
   Stream<List<FoodListing>> watchAllListings() => _db
       .from(_t)
       .stream(primaryKey: ['listing_id'])
