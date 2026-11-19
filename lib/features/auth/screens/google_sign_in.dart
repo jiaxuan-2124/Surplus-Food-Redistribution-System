@@ -117,8 +117,8 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
       final user = Supabase.instance.client.auth.currentUser;
       // Name already comes from the Google/Facebook account
       final providerName = (user?.userMetadata?['full_name'] ??
-          user?.userMetadata?['name'] ??
-          '')
+              user?.userMetadata?['name'] ??
+              '')
           .toString();
 
       final Map<String, dynamic> data;
@@ -171,7 +171,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(builder: (_) => const LoginScreen()),
-          (route) => false,
+      (route) => false,
     );
   }
 
@@ -189,7 +189,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
             color: selected ? Colors.white : Colors.transparent,
             borderRadius: BorderRadius.circular(8),
             boxShadow:
-            selected ? [const BoxShadow(color: Colors.black12, blurRadius: 4)] : [],
+                selected ? [const BoxShadow(color: Colors.black12, blurRadius: 4)] : [],
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -340,14 +340,14 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
                       child: _isLoading
                           ? const CircularProgressIndicator(color: Colors.white)
                           : Text(
-                        _selectedRoleIndex == 0
-                            ? 'Complete Sign Up'
-                            : 'Submit Merchant Registration',
-                        style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white),
-                      ),
+                              _selectedRoleIndex == 0
+                                  ? 'Complete Sign Up'
+                                  : 'Submit Merchant Registration',
+                              style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white),
+                            ),
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -400,7 +400,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
         decoration: const InputDecoration(border: OutlineInputBorder()),
         items: _campusHubs
             .map((hub) => DropdownMenuItem(
-            value: hub, child: Text(hub, style: const TextStyle(fontSize: 12))))
+                value: hub, child: Text(hub, style: const TextStyle(fontSize: 12))))
             .toList(),
         onChanged: (val) => setState(() => _selectedStudentHub = val!),
       ),
@@ -511,7 +511,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
         decoration: const InputDecoration(border: OutlineInputBorder()),
         items: _campusHubs
             .map((hub) => DropdownMenuItem(
-            value: hub, child: Text(hub, style: const TextStyle(fontSize: 12))))
+                value: hub, child: Text(hub, style: const TextStyle(fontSize: 12))))
             .toList(),
         onChanged: (val) => setState(() => _selectedMerchantHub = val!),
       ),
