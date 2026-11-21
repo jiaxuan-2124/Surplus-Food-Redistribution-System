@@ -88,7 +88,9 @@ class MerchantListingTile extends StatelessWidget {
                 visualDensity: VisualDensity.compact,
                 icon: const Icon(Icons.add_circle_outline),
                 onPressed:
-                _canAdjustStock && qty < 99 ? () => onStockChanged(qty + 1) : null,
+                _canAdjustStock && qty < FoodListing.maxPortions
+                    ? () => onStockChanged(qty + 1)
+                    : null,
               ),
               IconButton(
                   visualDensity: VisualDensity.compact,

@@ -70,11 +70,22 @@ class ListingService {
   // ---------- MERCHANT ----------
   /// Listings go live immediately (the DB trigger sets 'active' / 'low_stock').
   /// Only approved merchants can insert (enforced by RLS).
-  Future<void> createListing(FoodListing l) =>
-      _db.from(_t).insert(l.toInsertMap());
+  Future<void> createListing(FoodListing l) {
+    _checkQty(l.quantityAvailable);
+    return _db.from(_t).insert(l.toInsertMap());
+  }
 
-  Future<void> updateListing(String id, FoodListing l) =>
-      _db.from(_t).update(l.toUpdateMap()).eq('listing_id', id);
+  Future<void> updateListing(String id, FoodListing l) {
+    _checkQty(l.quantityAvailable);
+    return _db.from(_t).update(l.toUpdateMap()).eq('listing_id', id);
+  }
+
+  /// Portions must be within the allowed range when posting/editing.
+  void _checkQty(int q) {
+    if (q < FoodListing.minPortions || q > FoodListing.maxPortions) {
+      throw ArgumentError(FoodListing.portionLimitMessage);
+    }
+  }
 
   Stream<List<FoodListing>> watchMyListings() => _db
       .from(_t)
@@ -97,8 +108,13 @@ class ListingService {
       .fold<double>(
       0, (sum, r) => sum + ((r['total_price'] as num?)?.toDouble() ?? 0)));
 
-  Future<void> updateStock(String id, int qty) =>
-      _db.from(_t).update({'quantity_available': qty}).eq('listing_id', id);
+  Future<void> updateStock(String id, int qty) {
+    // 0 is allowed here: it means sold out
+    if (qty < 0 || qty > FoodListing.maxPortions) {
+      throw ArgumentError(FoodListing.portionLimitMessage);
+    }
+    return _db.from(_t).update({'quantity_available': qty}).eq('listing_id', id);
+  }
 
   /// Soft delete. Also removes the photo so it stops using storage space.
   /// Looks up the image itself, so existing callers don't need to change.
@@ -120,7 +136,7 @@ class ListingService {
     await deleteImage(url);
   }
 
-  // ---------- ADMIN (moderation = delete only) ----------
+  // ---------- ADMIN ----------
   Stream<List<FoodListing>> watchAllListings() => _db
       .from(_t)
       .stream(primaryKey: ['listing_id'])
