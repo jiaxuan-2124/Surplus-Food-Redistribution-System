@@ -3,6 +3,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'features/auth/screens/welcome_screen.dart';
 import 'features/auth/screens/login_screen.dart';          // Import your LoginScreen
 
+import 'features/food_listing/screens/customer_home_screen.dart';
+import 'features/food_listing/screens/merchant_dashboard_screen.dart';
+import 'features/food_listing/screens/admin_listing_moderation_screen.dart';
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
@@ -69,6 +73,12 @@ class _SurplusFoodAppState extends State<SurplusFoodApp> {
         useMaterial3: true,
       ),
       home: const WelcomeScreen(),
+      // ADDED: named routes so any screen can open the food listing screens
+      routes: {
+        '/customer-home': (_) => const CustomerHomeScreen(),
+        '/merchant-dashboard': (_) => const MerchantDashboardScreen(),
+        '/admin-listings': (_) => const AdminListingModerationScreen(),
+      },
     );
   }
 }
