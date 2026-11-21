@@ -157,16 +157,18 @@ class _PostFoodScreenState extends State<PostFoodScreen> {
     return '${(((o - p) / o) * 100).round()}% off';
   }
 
-  InputDecoration _dec({String? hint, String? helper}) => InputDecoration(
-    hintText: hint,
-    helperText: helper,
-    helperStyle: const TextStyle(color: _accent, fontWeight: FontWeight.w600),
-    filled: true,
-    fillColor: _fieldBg,
-    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-    border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-  );
+  InputDecoration _dec({String? hint, String? helper, int? errorMaxLines}) =>
+      InputDecoration(
+        hintText: hint,
+        errorMaxLines: errorMaxLines,
+        helperText: helper,
+        helperStyle: const TextStyle(color: _accent, fontWeight: FontWeight.w600),
+        filled: true,
+        fillColor: _fieldBg,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+      );
 
   Widget _label(String text) => Padding(
     padding: const EdgeInsets.only(bottom: 6),
@@ -291,7 +293,33 @@ class _PostFoodScreenState extends State<PostFoodScreen> {
   }
 
   // ---------- submit ----------
+  Future<void> _showPortionLimitDialog() => showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Error'),
+      content: Text(
+        '${FoodListing.portionLimitMessage}\n\n'
+            'If you wish to publish more than ${FoodListing.maxPortions} portions, '
+            'please publish another listing.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('OK'),
+        ),
+      ],
+    ),
+  );
+
   Future<void> _submit() async {
+    // Too many portions: show the popup instead of publishing
+    final qty = int.tryParse(_qtyCtrl.text);
+    if (qty != null && qty > FoodListing.maxPortions) {
+      _formKey.currentState!.validate(); // also shows the red hint
+      await _showPortionLimitDialog();
+      return;
+    }
+
     if (!_formKey.currentState!.validate()) return;
 
     // Photo is required: either a newly picked one or the saved one.
@@ -416,10 +444,19 @@ class _PostFoodScreenState extends State<PostFoodScreen> {
                     TextFormField(
                       controller: _qtyCtrl,
                       keyboardType: TextInputType.number,
-                      decoration: _dec(),
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                        LengthLimitingTextInputFormatter(6),
+                      ],
+                      // show the red hint while the merchant is typing
+                      autovalidateMode: AutovalidateMode.onUserInteraction,
+                      decoration: _dec(errorMaxLines: 4),
                       validator: (v) {
                         final q = int.tryParse(v ?? '');
-                        if (q == null || q <= 0) return 'Min 1';
+                        if (q == null || q < FoodListing.minPortions ||
+                            q > FoodListing.maxPortions) {
+                          return FoodListing.portionLimitMessage;
+                        }
                         return null;
                       },
                     ),

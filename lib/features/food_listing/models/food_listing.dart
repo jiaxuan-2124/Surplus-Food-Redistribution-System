@@ -18,6 +18,14 @@ const _months = [
 ];
 
 class FoodListing {
+  /// Allowed range for portions per listing (single source of truth).
+  static const int minPortions = 1;
+  static const int maxPortions = 100;
+
+  /// Message shown in red under the field and in the popup.
+  static const String portionLimitMessage =
+      'Merchants can only post food between $minPortions to $maxPortions portions.';
+
   final String listingId, merchantId, foodName, category;
   final String? description, imageUrl;
   final double price; // clearance price (0 = free aid)
