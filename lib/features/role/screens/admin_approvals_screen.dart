@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../services/admin_service.dart';
 
 class AdminApprovalsScreen extends StatefulWidget {
@@ -87,6 +88,75 @@ class _AdminApprovalsScreenState extends State<AdminApprovalsScreen> {
     }
   }
 
+  // Opens a private certificate PDF using a temporary signed link.
+  Future<void> _openCertificate(String path) async {
+    final url = await AdminService.getCertificateUrl(path);
+    if (!mounted) return;
+    if (url == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not open the certificate.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+    final opened =
+        await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No app found to open the PDF.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  Widget _buildDocRow(String label, String? path, {bool required = false}) {
+    final hasFile = path != null && path.isNotEmpty;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          label,
+          style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+        ),
+        hasFile
+            ? InkWell(
+                onTap: () => _openCertificate(path),
+                child: const Row(
+                  children: [
+                    Icon(
+                      Icons.picture_as_pdf_outlined,
+                      size: 14,
+                      color: Colors.blue,
+                    ),
+                    SizedBox(width: 4),
+                    Text(
+                      'View PDF',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.blue,
+                        decoration: TextDecoration.underline,
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            : Text(
+                required ? 'Not uploaded' : 'Not provided',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: required ? Colors.red.shade700 : Colors.grey,
+                ),
+              ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     const primaryGreen = Color(0xFF1B5E37);
@@ -113,7 +183,7 @@ class _AdminApprovalsScreenState extends State<AdminApprovalsScreen> {
                   ),
                   SizedBox(height: 6),
                   Text(
-                    'Verify F&B hygiene ratings, JAKIM Halal credentials, and campus vendor compliance.',
+                    'Open the uploaded JAKIM Halal and Hygiene certificates to verify each vendor before approving.',
                     style: TextStyle(fontSize: 13, color: Colors.grey, height: 1.3),
                   ),
                 ],
@@ -265,6 +335,7 @@ class _AdminApprovalsScreenState extends State<AdminApprovalsScreen> {
     final isRejected = status == 'rejected';
     final userId = m['user_id'] as String;
     final isProcessing = _processingIds.contains(userId);
+    final hasHygiene = (m['hygiene_path'] ?? '').toString().isNotEmpty;
 
     Color badgeBg = Colors.orange.shade50;
     Color badgeText = Colors.orange.shade800;
@@ -363,15 +434,12 @@ class _AdminApprovalsScreenState extends State<AdminApprovalsScreen> {
           const SizedBox(height: 14),
 
           // Details List
-          _buildRow('SSM Business No:', m['ssm_number'] ?? '002891942-T'),
-          const SizedBox(height: 4),
-          _buildRow(
-            'JAKIM Halal Cert:',
-            m['halal_status'] ?? 'JAKIM.700-2/3/1 042-08/2024',
-            valueColor: primaryGreen,
-          ),
-          const SizedBox(height: 4),
-          _buildRow('Hygiene Grade:', m['hygiene_grade'] ?? 'Grade A'),
+          _buildRow('SSM Business No:', m['ssm_number'] ?? 'Not provided'),
+          const SizedBox(height: 6),
+          _buildDocRow('JAKIM Halal Cert:', m['halal_path']),
+          const SizedBox(height: 6),
+          _buildDocRow('Hygiene Certificate:', m['hygiene_path'],
+              required: true),
 
           // Note banner if pending (shows merchant's justification if re-applied)
           if (isPending) ...[
@@ -392,6 +460,13 @@ class _AdminApprovalsScreenState extends State<AdminApprovalsScreen> {
                 ),
               ),
             ),
+            if (!hasHygiene) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Cannot approve: the hygiene certificate has not been uploaded.',
+                style: TextStyle(fontSize: 11, color: Colors.red.shade700),
+              ),
+            ],
             const SizedBox(height: 14),
 
             // Action Buttons Row (Approve / Reject)
@@ -408,13 +483,16 @@ class _AdminApprovalsScreenState extends State<AdminApprovalsScreen> {
                         child: ElevatedButton.icon(
                           style: ElevatedButton.styleFrom(
                             backgroundColor: primaryGreen,
+                            disabledBackgroundColor: Colors.grey.shade300,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(8),
                             ),
                             padding: const EdgeInsets.symmetric(vertical: 11),
                             elevation: 0,
                           ),
-                          onPressed: () => _updateStatus(m, 'approved'),
+                          onPressed: hasHygiene
+                              ? () => _updateStatus(m, 'approved')
+                              : null,
                           icon: const Icon(Icons.check, size: 16, color: Colors.white),
                           label: const Text(
                             'Approve Merchant',
