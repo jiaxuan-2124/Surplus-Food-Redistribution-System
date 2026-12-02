@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../analytics/screens/merchant_analytics_screen.dart';
 
 import '../widgets/nav_icons.dart';
 import 'merchant_profile_screen.dart';
@@ -23,11 +24,7 @@ class _MerchantMainScreenState extends State<MerchantMainScreen> {
       icon: Icons.qr_code_scanner,
       note: 'In-store QR scanner',
     ),
-    _PlaceholderTab(
-      title: 'Insights',
-      icon: Icons.bar_chart,
-      note: 'Waste & sales analytics',
-    ),
+    MerchantAnalyticsScreen(),
     MerchantProfileScreen(),
   ];
 
