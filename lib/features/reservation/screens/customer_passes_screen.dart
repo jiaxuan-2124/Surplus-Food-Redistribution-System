@@ -1,0 +1,428 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import '../models/reservation.dart';
+import '../services/reservation_service.dart';
+import '../widgets/pass_card.dart';
+import '../widgets/payment_handoff.dart';
+
+/// "My Passes" tab of the customer app.
+///  - Active Passes : PAID passes waiting for pickup (Today / Upcoming).
+///                    Unpaid reservations are not passes: they show as a
+///                    "Complete your payment" bar at the top while the
+///                    10-minute payment time is running.
+///  - History       : collected, missed, or cancelled / expired with a notice
+///                    (Today / Past 7 days only). Tap for the receipt.
+/// The QR code itself is added later by the QR module.
+class CustomerPassesScreen extends StatefulWidget {
+  const CustomerPassesScreen({super.key});
+
+  @override
+  State<CustomerPassesScreen> createState() => _CustomerPassesScreenState();
+}
+
+class _CustomerPassesScreenState extends State<CustomerPassesScreen> {
+  static const _green = Color(0xFF1B5E37);
+
+  final _svc = ReservationService();
+  List<Reservation> _items = [];
+  bool _loading = true;
+  bool _error = false;
+  int _tab = 0; // 0 = Active, 1 = History
+  final Set<String> _busyIds = {};
+
+  StreamSubscription<List<Map<String, dynamic>>>? _sub;
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    // Reload whenever a reservation is added or changed (Realtime).
+    _sub = _svc.watchMyReservationRows().listen(
+      (_) => _load(),
+      onError: (_) {},
+    );
+    // Re-check pickup times (a pass becomes Expired when its window ends).
+    _tick = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final data = await _svc.myReservations();
+      if (!mounted) return;
+      setState(() {
+        _items = data;
+        _error = false;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _error = true;
+        _loading = false;
+      });
+    }
+  }
+
+  // Active = soonest pickup first. History = newest reservation first.
+  List<Reservation> get _active {
+    final list = _items.where((r) => r.isActive).toList();
+    list.sort((a, b) {
+      final x = a.pickupStart;
+      final y = b.pickupStart;
+      if (x == null && y == null) return 0;
+      if (x == null) return 1;
+      if (y == null) return -1;
+      return x.compareTo(y);
+    });
+    return list;
+  }
+
+  // Unpaid reservations still inside their payment time.
+  List<Reservation> get _awaiting =>
+      _items.where((r) => r.isAwaitingPayment).toList();
+
+  // History = newest reservation first, only today and the past 7 days.
+  List<Reservation> get _history {
+    final list = _items
+        .where((r) => r.inHistory && r.historyGroup != 'Older')
+        .toList();
+    list.sort((a, b) => b.reservedAt.compareTo(a.reservedAt));
+    return list;
+  }
+
+  void _snack(String msg, {Color? color}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(msg), backgroundColor: color));
+  }
+
+  Future<void> _cancel(Reservation r) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Cancel reservation?'),
+        content: Text(
+          '${r.portionsLabel} of "${r.foodName ?? 'this food'}" will be '
+          'returned to the listing so other customers can reserve it.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Keep it'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Cancel reservation',
+                style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+
+    setState(() => _busyIds.add(r.reservationId));
+    try {
+      await _svc.cancel(r.reservationId);
+      _snack('Reservation cancelled. The portions were returned.',
+          color: _green);
+    } catch (e) {
+      _snack(ReservationService.friendlyError(e), color: Colors.red.shade700);
+    } finally {
+      if (mounted) setState(() => _busyIds.remove(r.reservationId));
+    }
+    await _load();
+  }
+
+  // ---------- UI pieces ----------
+  Widget _segment(String label, int index) {
+    final selected = _tab == index;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => setState(() => _tab = index),
+        child: Container(
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            color: selected ? Colors.white : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+            boxShadow: selected
+                ? [const BoxShadow(color: Colors.black12, blurRadius: 4)]
+                : [],
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.bold,
+              color: selected ? _green : Colors.black87,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _header(String text) => Padding(
+        padding: const EdgeInsets.fromLTRB(2, 2, 2, 8),
+        child: Text(
+          text,
+          style: const TextStyle(
+              fontSize: 13, fontWeight: FontWeight.w800, color: Colors.black54),
+        ),
+      );
+
+  Widget _activeCard(Reservation r) => PassCard(
+        reservation: r,
+        busy: _busyIds.contains(r.reservationId),
+        onView: () => showPassDetails(context, r, onCancel: () => _cancel(r)),
+      );
+
+  /// "Complete your payment" bar for an unpaid reservation.
+  Widget _awaitingBar(Reservation r) {
+    final busy = _busyIds.contains(r.reservationId);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFFBEB),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFFCD34D)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            const Icon(Icons.timer_outlined,
+                size: 16, color: Color(0xFF92400E)),
+            const SizedBox(width: 6),
+            const Expanded(
+              child: Text('Complete your payment',
+                  style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF92400E))),
+            ),
+            Text(r.timeLeftLabel,
+                style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF92400E))),
+          ]),
+          const SizedBox(height: 4),
+          Text(
+            '${r.foodName ?? 'Food'} · ${r.portionsLabel} · ${r.priceLabel}',
+            style: TextStyle(fontSize: 12, color: Colors.grey.shade800),
+          ),
+          const SizedBox(height: 10),
+          if (busy)
+            const Center(
+              child: SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2, color: _green),
+              ),
+            )
+          else
+            Row(children: [
+              Expanded(
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(color: Colors.red.shade300),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8)),
+                  ),
+                  onPressed: () => _cancel(r),
+                  child: Text('Cancel',
+                      style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: Colors.red.shade700)),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF111827),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8)),
+                  ),
+                  onPressed: () async {
+                    await openPayment(context, r);
+                    if (mounted) _load();
+                  },
+                  child: const Text('Pay',
+                      style: TextStyle(
+                          color: Colors.white, fontWeight: FontWeight.bold)),
+                ),
+              ),
+            ]),
+        ],
+      ),
+    );
+  }
+
+  Widget _historyCard(Reservation r) => PassCard(
+        reservation: r,
+        onView: () => showPassDetails(context, r),
+      );
+
+  /// Pull-to-refresh list, or an empty message.
+  Widget _scrollList(List<Widget> children, String emptyText) {
+    return RefreshIndicator(
+      color: _green,
+      onRefresh: _load,
+      child: children.isEmpty
+          ? ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              children: [
+                SizedBox(
+                  height: MediaQuery.of(context).size.height * 0.35,
+                  child: Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.confirmation_number_outlined,
+                            size: 54, color: Colors.grey.shade400),
+                        const SizedBox(height: 12),
+                        Text(
+                          emptyText,
+                          style: TextStyle(
+                              color: Colors.grey.shade600,
+                              fontWeight: FontWeight.w500),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            )
+          : ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.only(bottom: 24),
+              children: children,
+            ),
+    );
+  }
+
+  Widget _activeList() {
+    final active = _active;
+    final awaiting = _awaiting;
+    final today = active.where((r) => r.isPickupToday).toList();
+    final later = active.where((r) => !r.isPickupToday).toList();
+
+    return _scrollList(
+      [
+        if (awaiting.isNotEmpty) ...[
+          _header('Waiting for payment'),
+          ...awaiting.map(_awaitingBar),
+        ],
+        if (today.isNotEmpty) ...[
+          _header('Today'),
+          ...today.map(_activeCard),
+        ],
+        if (later.isNotEmpty) ...[
+          _header('Upcoming'),
+          ...later.map(_activeCard),
+        ],
+      ],
+      'No active passes',
+    );
+  }
+
+  Widget _historyList() {
+    final history = _history;
+    return _scrollList(
+      [
+        for (final group in const ['Today', 'Past 7 days'])
+          if (history.any((r) => r.historyGroup == group)) ...[
+            _header(group),
+            ...history.where((r) => r.historyGroup == group).map(_historyCard),
+          ],
+      ],
+      'No past passes yet',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFF9F9F9),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 16),
+              const Text(
+                'My Collection Passes',
+                style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF111111)),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Digital QR passes for claiming reserved surplus meals in-store.',
+                style:
+                    TextStyle(fontSize: 13, color: Colors.grey, height: 1.3),
+              ),
+              const SizedBox(height: 16),
+
+              // Segmented control: Active Passes / History
+              Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade200,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  children: [
+                    _segment('Active Passes (${_active.length})', 0),
+                    _segment('History (${_history.length})', 1),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              Expanded(
+                child: _loading
+                    ? const Center(
+                        child: CircularProgressIndicator(color: _green))
+                    : _error
+                        ? Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Text('Could not load your passes.'),
+                                const SizedBox(height: 8),
+                                TextButton(
+                                  onPressed: () {
+                                    setState(() => _loading = true);
+                                    _load();
+                                  },
+                                  child: const Text('Try again'),
+                                ),
+                              ],
+                            ),
+                          )
+                        : (_tab == 0 ? _activeList() : _historyList()),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
