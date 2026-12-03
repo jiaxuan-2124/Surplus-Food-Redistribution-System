@@ -1,7 +1,12 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../models/food_listing.dart';
 import '../services/listing_service.dart';
 import '../widgets/listing_card.dart';
+import '../../reservation/services/reservation_service.dart';
+import '../../reservation/widgets/quantity_picker.dart';
+import '../../reservation/widgets/cancellation_policy_dialog.dart';
+import '../../reservation/widgets/payment_handoff.dart';
 
 class CustomerHomeScreen extends StatefulWidget {
   const CustomerHomeScreen({super.key});
@@ -21,22 +26,62 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   ];
 
   final _svc = ListingService();
+  final _reservations = ReservationService();
   late final Stream<List<FoodListing>> _stream = _svc.watchActiveListings();
 
   String _query = '';
   String _category = 'All';
+  bool _donationOnly = false; // ADDED: Donation filter
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    // Re-check every 30 s so food disappears when its pickup time ends.
+    _tick = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
 
   // ---------- actions ----------
-  Future<void> _reserve(FoodListing l) async {
+  // CHANGED: shows the Cancellation Policy first. Only if the customer taps
+  // "Go to Payment" is the food reserved (held for 10 minutes), then the
+  // payment page opens. The pass appears in My Passes after payment.
+  Future<void> _reserve(FoodListing l, int qty) async {
+    final agreed = await showCancellationPolicy(context, free: l.isFree);
+    if (!agreed || !mounted) return;
     try {
-      await _svc.reserve(l.listingId);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Reserved successfully!')));
+      final id = await _reservations.reserve(l.listingId, qty: qty);
+      final reservation = await _reservations.reservationById(id);
+      if (!mounted || reservation == null) return;
+
+      // Free food is confirmed straight away (no payment): the pass is
+      // already in My Passes.
+      if (reservation.status == 'confirmed') {
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(SnackBar(
+            backgroundColor: _green,
+            content: Text(
+                'Reserved $qty portion${qty == 1 ? '' : 's'} of ${l.foodName}! See it in My Passes.'),
+          ));
+        return;
+      }
+      await openPayment(context, reservation);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not reserve. It may be sold out.\n$e')));
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(SnackBar(
+          backgroundColor: Colors.red.shade700,
+          content: Text(ReservationService.friendlyError(e)),
+        ));
     }
   }
 
@@ -122,84 +167,137 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     );
   }
 
+  // CHANGED: StatefulBuilder so the quantity picker can update the sheet
   void _openDetails(FoodListing l) {
+    int qty = 1;
+    final maxQty = l.quantityAvailable;
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (sheetContext) => SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _sheetImage(l),
-              Text(l.category,
-                  style: const TextStyle(fontSize: 12, color: Colors.black54)),
-              const SizedBox(height: 4),
-              Text(l.foodName,
-                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-              if (l.description != null && l.description!.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Text(l.description!, style: const TextStyle(color: Colors.black54)),
-              ],
-              const SizedBox(height: 14),
-              Row(children: [
-                const Icon(Icons.schedule, size: 18, color: Color(0xFFD97706)),
-                const SizedBox(width: 6),
-                Text('Pickup: ${l.pickupLabel}'),
-              ]),
-              const SizedBox(height: 6),
-              Row(children: [
-                const Icon(Icons.inventory_2_outlined, size: 18, color: Colors.black54),
-                const SizedBox(width: 6),
-                Text('${l.quantityAvailable} portions left'),
-              ]),
-              const SizedBox(height: 14),
-              Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                Text(l.priceLabel,
-                    style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
-                if (l.hasDiscount) ...[
-                  const SizedBox(width: 8),
-                  Text(l.originalPriceLabel,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheet) {
+          final total = l.isFree
+              ? 'FREE'
+              : 'RM${(l.price * qty).toStringAsFixed(2)}';
+
+          return SingleChildScrollView(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _sheetImage(l),
+                  Text(l.category,
+                      style:
+                          const TextStyle(fontSize: 12, color: Colors.black54)),
+                  const SizedBox(height: 4),
+                  Text(l.foodName,
                       style: const TextStyle(
-                          color: Colors.black45,
-                          decoration: TextDecoration.lineThrough)),
-                  const SizedBox(width: 8),
-                  Text('-${l.discountPercent}%',
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w700, color: Color(0xFFD97706))),
+                          fontSize: 20, fontWeight: FontWeight.w800)),
+                  if (l.description != null && l.description!.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(l.description!,
+                        style: const TextStyle(color: Colors.black54)),
+                  ],
+                  const SizedBox(height: 14),
+                  Row(children: [
+                    const Icon(Icons.schedule,
+                        size: 18, color: Color(0xFFD97706)),
+                    const SizedBox(width: 6),
+                    Text('Pickup: ${l.pickupLabel}'),
+                  ]),
+                  const SizedBox(height: 6),
+                  Row(children: [
+                    const Icon(Icons.inventory_2_outlined,
+                        size: 18, color: Colors.black54),
+                    const SizedBox(width: 6),
+                    Text('${l.quantityAvailable} portions left'),
+                  ]),
+                  const SizedBox(height: 14),
+                  Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    Text(l.priceLabel,
+                        style: const TextStyle(
+                            fontSize: 24, fontWeight: FontWeight.w800)),
+                    if (l.hasDiscount) ...[
+                      const SizedBox(width: 8),
+                      Text(l.originalPriceLabel,
+                          style: const TextStyle(
+                              color: Colors.black45,
+                              decoration: TextDecoration.lineThrough)),
+                      const SizedBox(width: 8),
+                      Text('-${l.discountPercent}%',
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFFD97706))),
+                    ],
+                    const Text('  per portion',
+                        style: TextStyle(fontSize: 12, color: Colors.black45)),
+                  ]),
+                  const SizedBox(height: 12),
+
+                  // ADDED: quantity picker + total
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Portions',
+                          style: TextStyle(fontWeight: FontWeight.w600)),
+                      QuantityPicker(
+                        value: qty,
+                        max: maxQty,
+                        onChanged: (v) => setSheet(() => qty = v),
+                      ),
+                    ],
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Total',
+                          style: TextStyle(fontWeight: FontWeight.w600)),
+                      Text(total,
+                          style: const TextStyle(
+                              fontSize: 18, fontWeight: FontWeight.w800)),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(backgroundColor: _green),
+                      onPressed: maxQty < 1
+                          ? null
+                          : () {
+                              Navigator.pop(sheetContext);
+                              _reserve(l, qty);
+                            },
+                      child: Text(maxQty < 1
+                          ? 'Sold out'
+                          : 'Reserve $qty portion${qty == 1 ? '' : 's'}'),
+                    ),
+                  ),
                 ],
-              ]),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: FilledButton(
-                  style: FilledButton.styleFrom(backgroundColor: _green),
-                  onPressed: () {
-                    Navigator.pop(sheetContext);
-                    _reserve(l);
-                  },
-                  child: const Text('Reserve'),
-                ),
               ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }
 
+  // CHANGED: also applies the Donation filter
   List<FoodListing> _filter(List<FoodListing> all) => all.where((l) {
+    if (l.isExpired) return false; // pickup time ended: hide
     final q = _query.toLowerCase();
     final matchSearch = q.isEmpty ||
         l.foodName.toLowerCase().contains(q) ||
         l.category.toLowerCase().contains(q);
     final matchCat = _category == 'All' || l.category == _category;
-    return matchSearch && matchCat;
+    final matchFree = !_donationOnly || l.isFree;
+    return matchSearch && matchCat && matchFree;
   }).toList();
 
   // ---------- UI pieces ----------
@@ -288,6 +386,25 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     );
   }
 
+  // "Donation only" switch, shown on the right of the list heading
+  Widget _donationSwitch() => Row(mainAxisSize: MainAxisSize.min, children: [
+        const Icon(Icons.volunteer_activism_outlined,
+            size: 16, color: _green),
+        const SizedBox(width: 4),
+        const Text('Donation only',
+            style: TextStyle(fontSize: 12, color: Colors.black87)),
+        Transform.scale(
+          scale: 0.75,
+          child: Switch(
+            value: _donationOnly,
+            onChanged: (v) => setState(() => _donationOnly = v),
+            activeTrackColor: _green,
+            thumbColor: const WidgetStatePropertyAll(Colors.white),
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+        ),
+      ]);
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -300,7 +417,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
             return ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                _banner(snap.data?.length ?? 0),
+                _banner(snap.data?.where((l) => !l.isExpired).length ?? 0),
                 const SizedBox(height: 12),
                 _searchBar(),
                 const SizedBox(height: 10),
@@ -308,7 +425,12 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                   scrollDirection: Axis.horizontal,
                   child: Row(children: _categories.map(_chip).toList()),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 10),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: _donationSwitch(),
+                ),
+                const SizedBox(height: 6),
                 if (snap.hasError)
                   Center(child: Text('Error: ${snap.error}'))
                 else if (!snap.hasData)
