@@ -68,6 +68,56 @@ class MerchantAnalyticsService {
         listing.displayStatus == ListingStatus.lowStock;
   }
 
+  Future<List<MerchantPayment>> _fetchPayments(
+      List<String> reservationIds,
+      ) async {
+    if (reservationIds.isEmpty) {
+      return [];
+    }
+
+    final response = await _supabase
+        .from('payment')
+        .select(
+      'payment_id, '
+          'reservation_id, '
+          'payment_method, '
+          'transaction_reference, '
+          'amount, '
+          'payment_status, '
+          'paid_at',
+    )
+        .inFilter('reservation_id', reservationIds);
+
+    return response
+        .map((row) => MerchantPayment.fromMap(row))
+        .toList();
+  }
+
+  Future<List<MerchantPickupVerification>>
+  _fetchVerifications(
+      List<String> reservationIds,
+      ) async {
+    if (reservationIds.isEmpty) {
+      return [];
+    }
+
+    final response = await _supabase
+        .from('pick_up_verification')
+        .select(
+      'verification_id, '
+          'reservation_id, '
+          'verification_status, '
+          'verified_at',
+    )
+        .inFilter('reservation_id', reservationIds);
+
+    return response
+        .map(
+          (row) => MerchantPickupVerification.fromMap(row),
+    )
+        .toList();
+  }
+
   // Fetch the logged-in merchant's listings and reservations.
   Future<MerchantAnalyticsData> fetchAnalyticsData() async {
     final merchantId = _supabase.auth.currentUser?.id;
@@ -126,9 +176,28 @@ class MerchantAnalyticsService {
     ))
         .toList();
 
+    // Get reservation IDs belonging to this merchant.
+    final reservationIds = reservations
+        .map((reservation) => reservation.reservationId)
+        .toSet()
+        .toList();
+
+// Retrieve related payment records.
+    final payments = await _fetchPayments(
+      reservationIds,
+    );
+
+// Retrieve related pickup verification records.
+    final verifications = await _fetchVerifications(
+      reservationIds,
+    );
+
+// Return all Merchant Analytics data.
     return MerchantAnalyticsData(
       listings: listings,
       reservations: reservations,
+      payments: payments,
+      verifications: verifications,
       listingCreatedDates: listingCreatedDates,
     );
   }
@@ -184,15 +253,148 @@ class MerchantAnalyticsService {
       return listingIds.contains(reservation.listingId);
     }).toList();
 
+    // Get IDs of reservations that match the filters.
+    final filteredReservationIds = filteredReservations
+        .map((reservation) => reservation.reservationId)
+        .toSet();
+
+// Filter related payment records.
+    final filteredPayments = data.payments
+        .where(
+          (payment) => filteredReservationIds.contains(
+        payment.reservationId,
+      ),
+    )
+        .toList();
+
+// Filter related pickup verification records.
+    final filteredVerifications = data.verifications
+        .where(
+          (verification) => filteredReservationIds.contains(
+        verification.reservationId,
+      ),
+    )
+        .toList();
+
     return MerchantAnalyticsData(
       listings: filteredListings,
       reservations: filteredReservations,
       listingCreatedDates: data.listingCreatedDates,
+      payments: filteredPayments,
+      verifications: filteredVerifications,
     );
   }
 
-  // Calculate the Merchant Analytics figures.
+  MerchantFinancialSummary calculateFinancialSummary(
+      MerchantAnalyticsData data,
+      ) {
+    double paidAmount = 0.0;
+    double refundedAmount = 0.0;
 
+    int paidTransactions = 0;
+    int refundedTransactions = 0;
+    int pendingTransactions = 0;
+    int failedTransactions = 0;
+    int freeClaims = 0;
+
+    // Calculate payment information.
+    for (final payment in data.payments) {
+      if (payment.isPaid) {
+        paidAmount += payment.amount;
+        paidTransactions++;
+      } else if (payment.isRefunded) {
+        refundedAmount += payment.amount;
+        refundedTransactions++;
+      } else if (payment.isPending) {
+        pendingTransactions++;
+      } else if (payment.isFailed) {
+        failedTransactions++;
+      }
+    }
+
+    // Calculate successful free food claims.
+    for (final reservation in data.reservations) {
+      final isFree = reservation.totalPrice == 0;
+
+      final isValidClaim =
+          reservation.isConfirmed ||
+              reservation.isCompleted;
+
+      if (isFree && isValidClaim) {
+        freeClaims++;
+      }
+    }
+
+    // Calculate financial totals.
+    final grossSales = paidAmount + refundedAmount;
+
+    final netSales = grossSales - refundedAmount;
+
+    return MerchantFinancialSummary(
+      grossSales: grossSales,
+      refundedAmount: refundedAmount,
+      netSales: netSales,
+      paidTransactions: paidTransactions,
+      refundedTransactions: refundedTransactions,
+      pendingTransactions: pendingTransactions,
+      failedTransactions: failedTransactions,
+      freeClaims: freeClaims,
+    );
+  }
+
+  List<PaymentChannelAnalytics> calculatePaymentChannels(
+      MerchantAnalyticsData data,
+      ) {
+    // Main payment channels.
+    final channels = <String>{
+      'FPX Online Banking',
+      'Debit / Credit Card',
+      'e-Wallet',
+    };
+
+    // Include additional recorded payment channels.
+    for (final payment in data.payments) {
+      channels.add(payment.paymentChannel);
+    }
+
+    final results = <PaymentChannelAnalytics>[];
+
+    for (final channel in channels) {
+      int paidTransactions = 0;
+      int refundedTransactions = 0;
+
+      double paidAmount = 0.0;
+      double refundedAmount = 0.0;
+
+      final channelPayments = data.payments.where(
+            (payment) => payment.paymentChannel == channel,
+      );
+
+      for (final payment in channelPayments) {
+        if (payment.isPaid) {
+          paidTransactions++;
+          paidAmount += payment.amount;
+        } else if (payment.isRefunded) {
+          refundedTransactions++;
+          refundedAmount += payment.amount;
+        }
+      }
+
+      results.add(
+        PaymentChannelAnalytics(
+          channel: channel,
+          paidTransactions: paidTransactions,
+          refundedTransactions: refundedTransactions,
+          paidAmount: paidAmount,
+          refundedAmount: refundedAmount,
+        ),
+      );
+    }
+
+    return results;
+  }
+
+  // Calculate the Merchant Analytics figures.
   MerchantAnalyticsSummary calculateSummary(
       MerchantAnalyticsData data,
       ) {

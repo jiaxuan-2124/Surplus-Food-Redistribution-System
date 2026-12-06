@@ -1370,8 +1370,8 @@ class _MerchantAnalyticsScreenState
 
             _buildStyledKpiCard(
               title: 'Net Sales',
-              value: 'N/A',
-              subtitle: 'Payment integration pending',
+              value: 'RM ${_financialSummary.netSales.toStringAsFixed(2)}',
+              subtitle: '${_financialSummary.paidTransactions} paid transactions',
               icon: Icons.payments_outlined,
               iconColor: Colors.blue,
             ),
@@ -2596,6 +2596,17 @@ $recommendation
           ),
         );
       },
+    );
+  }
+
+  MerchantFinancialSummary get _financialSummary {
+    return _analyticsService.calculateFinancialSummary(
+      _filteredData,
+    );
+  }
+  List<PaymentChannelAnalytics> get _paymentChannels {
+    return _analyticsService.calculatePaymentChannels(
+      _filteredData,
     );
   }
 
