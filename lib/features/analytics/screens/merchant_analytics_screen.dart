@@ -4,8 +4,8 @@ import '../services/merchant_analytics_service.dart';
 import '../../food_listing/models/food_listing.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'dart:convert';
-import 'dart:typed_data';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
 import 'package:file_saver/file_saver.dart';
 
 // Screen and State
@@ -379,31 +379,10 @@ class _MerchantAnalyticsScreenState
         const SizedBox(height: 22),
 
         // Transactions header
-        Row(
-          children: [
-            Expanded(
-              child: _sectionTitle(
-                'Transactions',
-                subtitle:
-                '${filteredReservations.length} reservation records found.',
-              ),
-            ),
-
-            OutlinedButton.icon(
-              onPressed: _exportMerchantReportCsv,
-              icon: const Icon(
-                Icons.download_outlined,
-                size: 16,
-              ),
-              label: const Text('CSV'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: primaryGreen,
-                side: const BorderSide(
-                  color: primaryGreen,
-                ),
-              ),
-            ),
-          ],
+        _sectionTitle(
+          'Transactions',
+          subtitle:
+          '${filteredReservations.length} reservation records found.',
         ),
 
         const SizedBox(height: 12),
@@ -484,29 +463,9 @@ class _MerchantAnalyticsScreenState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: _sectionTitle(
-                'Food Listings',
-                subtitle: '${listings.length} food batches found.',
-              ),
-            ),
-            OutlinedButton.icon(
-              onPressed: _exportMerchantReportCsv,
-              icon: const Icon(
-                Icons.download_outlined,
-                size: 16,
-              ),
-              label: const Text('Export CSV'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: primaryGreen,
-                side: const BorderSide(
-                  color: primaryGreen,
-                ),
-              ),
-            ),
-          ],
+        _sectionTitle(
+          'Food Listings',
+          subtitle: '${listings.length} food batches found.',
         ),
 
         const SizedBox(height: 12),
@@ -1969,278 +1928,512 @@ class _MerchantAnalyticsScreenState
         return const SizedBox.shrink();
     }
   }
-  // Format values safely for CSV files.
-  String _csvEscape(Object? value) {
-    var text = (value ?? '').toString();
 
-    // Prevent spreadsheet formula injection.
-    if (RegExp(r'^\s*[=+\-@]').hasMatch(text)) {
-      text = "'$text";
-    }
+  // Generate and download Merchant Report as PDF.
+  Future<void> _exportMerchantReportPdf() async {
+    final data = _filteredData;
+    final summary = _summary;
+    final financial = _financialSummary;
+    final channels = _paymentChannels;
 
-    return '"${text.replaceAll('"', '""')}"';
-  }
-  // Export Merchant Analytics Report as CSV.
-  Future<void> _exportMerchantReportCsv() async {
-    final listings = _filteredData.listings
-        .where((listing) =>
-    listing.status != ListingStatus.deleted)
-        .toList();
-
-    final listingIds = listings
-        .map((listing) => listing.listingId)
-        .toSet();
-
-    final reservations = _filteredData.reservations
-        .where((reservation) =>
-        listingIds.contains(reservation.listingId))
-        .toList();
-
-    if (listings.isEmpty) {
-      _showCopyMessage(
-        'No records available to export.',
-      );
-      return;
-    }
-
-    // Capture the selected report filters.
-    final reportSummary = _summary;
     final selectedDate = _selectedDate;
     final selectedCategory = _selectedCategory;
-    final selectedPayment = _selectedPayment;
     final recommendation = _buildReportRecommendation();
+    final generatedAt = DateTime.now();
 
     try {
       final storeName = await _getStoreName();
 
       if (!mounted) return;
 
-      int totalListed = 0;
-      int totalCollected = 0;
-      int totalExpired = 0;
+      final pdf = pw.Document();
 
-      final listingRows = <List<Object?>>[];
-
-      // ---------------------------------
-      // FOOD LISTINGS BREAKDOWN
-      // ---------------------------------
-
-      for (final listing in listings) {
-        final listingReservations = reservations.where(
-              (reservation) =>
-          reservation.listingId == listing.listingId,
-        );
-
-        int collected = 0;
-        int pending = 0;
-
-        final isFree = listing.donation || listing.price <= 0;
-
-        final isExpired = _analyticsService.isListingExpired(listing);
-
-        // Calculate collected and reserved portions.
-        for (final reservation in listingReservations) {
-          final status = reservation.status.toLowerCase();
-
-          if (status == 'completed') {
-            collected += reservation.quantity;
-
-          } else if (status == 'pending' ||
-              status == 'confirmed') {
-            pending += reservation.quantity;
-          }
-        }
-
-        final expired = isExpired
-            ? listing.quantityAvailable
-            : 0;
-
-        final available = _analyticsService.isListingAvailable(listing)
-            ? listing.quantityAvailable
-            : 0;
-
-        final remaining = available + pending;
-
-        // Reconstruct the estimated listed portions.
-        final listed = collected + remaining + expired;
-
-        totalListed += listed;
-        totalCollected += collected;
-        totalExpired += expired;
-        // totalPending += pending;
-        // totalAvailable += available;
-
-        // Add the individual listing to the CSV.
-        listingRows.add([
-          listing.listingId,
-          listing.foodName,
-          listing.category,
-          isExpired ? 'expired' : listing.status.name,
-          listed,
-          collected,
-          remaining,
-          expired,
-          listing.price.toStringAsFixed(2),
-          isFree ? 'Yes' : 'No',
-          listing.expiryDate.toIso8601String(),
-        ]);
-      }
-
-      // RESERVATION DETAILS
-      final transactionRows = <List<Object?>>[];
-
-      for (final reservation in reservations) {
-        final listing = listings.firstWhere(
-              (item) =>
-          item.listingId == reservation.listingId,
-        );
-
-        final isFree =
-            listing.donation || listing.price <= 0;
-
-        // Apply the selected payment filter.
-        if (selectedPayment == 'Free' && !isFree) {
-          continue;
-        }
-
-        // Actual payment records are not connected yet.
-        if (selectedPayment == 'Paid' ||
-            selectedPayment == 'Refunded') {
-          continue;
-        }
-
-        transactionRows.add([
-          reservation.reservationId,
-          listing.foodName,
-          reservation.reservedAt
-              ?.toIso8601String() ??
-              'Not recorded',
-          reservation.quantity,
-          reservation.totalPrice.toStringAsFixed(2),
-          isFree ? 'Free Claim' : 'Not recorded',
-          isFree ? 'Free' : 'Not recorded',
-          reservation.status,
-        ]);
-      }
-
-      // COMPLETE CSV REPORT
-      final rows = <List<Object?>>[
-        ['SECONDPLATE - MERCHANT PERFORMANCE & TRANSACTION REPORT'],
-        [],
-        ['REPORT INFORMATION'],
-        ['Store Name', storeName],
-        ['Selected Period', selectedDate],
-        ['Category Filter', selectedCategory],
-        ['Payment Filter', selectedPayment],
-        ['Generated On', DateTime.now().toString()],
-        [],
-        ['SUMMARY METRICS'],
-        ['Total Listings', reportSummary.listingCount],
-        ['Estimated Food Listed (Portions)', reportSummary.totalListedPortions],
-        ['Food Collected (Portions)', reportSummary.collectedPortions],
-        ['Food Expired (Portions)', reportSummary.expiredAvailablePortions],
-        ['Available Portions', reportSummary.currentAvailablePortions],
-        ['Pending Pickup Portions', reportSummary.pendingPickupPortions],
-        ['Collection Rate (%)', reportSummary.collectionRate.toStringAsFixed(2)],
-        ['Expiry Rate (%)', reportSummary.expiryRate.toStringAsFixed(2)],
-        ['Gross Paid Sales (RM)', 'Not available'],
-        ['Refunded Amount (RM)', 'Not available'],
-        ['Net Sales Revenue (RM)', 'Not available'],
-        ['Free Donation Portions Collected', reportSummary.freeDonatedPortions],
-        [],
-        ['FOOD LISTINGS BREAKDOWN'],
-        [
-          'Listing ID',
-          'Food Name',
-          'Category',
-          'Status',
-          'Estimated Listed Portions',
-          'Collected Portions',
-          'Remaining Portions',
-          'Expired Portions',
-          'Price (RM)',
-          'Free Food',
-          'Expiry Date',
-        ],
-        ...listingRows,
-        [],
-        ['RESERVATION & TRANSACTION DETAILS'],
-        [
-          'Reservation ID',
-          'Food Name',
-          'Reservation Date',
-          'Quantity',
-          'Reservation Amount (RM)',
-          'Payment Method',
-          'Payment Status',
-          'Reservation Status',
-        ],
-        ...transactionRows,
-
-        if (transactionRows.isEmpty)
-          ['No matching transaction records available'],
-        [],
-        ['SECONDPLATE PLANNING INSIGHT'],
-        [recommendation],
-        [],
-        ['REPORT NOTES'],
-        ['Listed portions are estimated using current '
-              'stock and reservation records.'
-        ],
-        ['Collected portions are based on completed '
-              'reservations.'
-        ],
-        ['Payment, refund and QR verification records '
-              'are not connected yet.'
-        ],
-      ];
-
-      // Convert the report rows into CSV format.
-      final csvContent = rows
-          .map((row) => row.map(_csvEscape).join(','))
-          .join('\r\n');
-
-      // Convert CSV content into file bytes.
-      final csvBytes = Uint8List.fromList(
-        utf8.encode('\uFEFF$csvContent'),
+      // Load SecondPlate logo from project assets.
+      final logoData = await rootBundle.load(
+        'assets/logo.png',
       );
 
-      // Generate a unique filename using the current date.
-      final now = DateTime.now();
+      final logoImage = pw.MemoryImage(
+        logoData.buffer.asUint8List(
+          logoData.offsetInBytes,
+          logoData.lengthInBytes,
+        ),
+      );
+
+      // Format currency.
+      String money(double amount) {
+        return 'RM ${amount.toStringAsFixed(2)}';
+      }
+
+      // Format date and time.
+      String formatDate(DateTime? date) {
+        if (date == null) return '-';
+
+        final local = date.toLocal();
+
+        return local.toString().substring(0, 16);
+      }
+
+      // PDF section title.
+      pw.Widget sectionTitle(String title) {
+        return pw.Padding(
+          padding: const pw.EdgeInsets.only(
+            top: 18,
+            bottom: 10,
+          ),
+          child: pw.Text(
+            title,
+            style: pw.TextStyle(
+              fontSize: 15,
+              fontWeight: pw.FontWeight.bold,
+              color: PdfColors.green800,
+            ),
+          ),
+        );
+      }
+
+      // PDF summary row.
+      pw.Widget metricRow(String label, String value) {
+        return pw.Padding(
+          padding: const pw.EdgeInsets.symmetric(
+            vertical: 5,
+          ),
+          child: pw.Row(
+            mainAxisAlignment:
+            pw.MainAxisAlignment.spaceBetween,
+            children: [
+              pw.Expanded(
+                child: pw.Text(label),
+              ),
+              pw.Text(
+                value,
+                style: pw.TextStyle(
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+        );
+      }
+
+      pdf.addPage(
+        pw.MultiPage(
+          pageFormat: PdfPageFormat.a4,
+          margin: const pw.EdgeInsets.all(32),
+
+          // Footer on every page.
+          footer: (context) {
+            return pw.Container(
+              alignment: pw.Alignment.centerRight,
+              margin: const pw.EdgeInsets.only(top: 15),
+              child: pw.Text(
+                'SecondPlate | Page '
+                    '${context.pageNumber} of '
+                    '${context.pagesCount}',
+                style: const pw.TextStyle(
+                  fontSize: 9,
+                  color: PdfColors.grey600,
+                ),
+              ),
+            );
+          },
+
+          build: (context) => [
+            // Report header
+            pw.Container(
+              width: double.infinity,
+              padding: const pw.EdgeInsets.all(18),
+              decoration: pw.BoxDecoration(
+                color: PdfColors.green800,
+                borderRadius: pw.BorderRadius.circular(8),
+              ),
+
+              child: pw.Row(
+                mainAxisAlignment:
+                pw.MainAxisAlignment.spaceBetween,
+
+                crossAxisAlignment:
+                pw.CrossAxisAlignment.center,
+
+                children: [
+                  // Left side: Report title.
+                  pw.Expanded(
+                    child: pw.Column(
+                      crossAxisAlignment:
+                      pw.CrossAxisAlignment.start,
+
+                      children: [
+                        pw.Text(
+                          'SecondPlate',
+                          style: pw.TextStyle(
+                            color: PdfColors.white,
+                            fontSize: 24,
+                            fontWeight: pw.FontWeight.bold,
+                          ),
+                        ),
+
+                        pw.SizedBox(height: 5),
+
+                        pw.Text(
+                          'Merchant Reporting & Analytics',
+                          style: const pw.TextStyle(
+                            color: PdfColors.white,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  pw.SizedBox(width: 15),
+
+                  // Right side: Circular SecondPlate logo.
+                  pw.ClipOval(
+                    child: pw.Image(
+                      logoImage,
+                      width: 65,
+                      height: 65,
+                      fit: pw.BoxFit.cover,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            pw.SizedBox(height: 15),
+
+            // Report information.
+            pw.Text('Store: $storeName'),
+            pw.Text('Period: $selectedDate'),
+            pw.Text('Category: $selectedCategory'),
+            pw.Text(
+              'Generated: ${formatDate(generatedAt)}',
+            ),
+
+            // Food performance summary.
+            sectionTitle('1. Food Performance Summary'),
+
+            metricRow(
+              'Total Food Listings',
+              '${data.listings.length} batches',
+            ),
+
+            metricRow(
+              'Estimated Listed Portions',
+              '${summary.totalListedPortions}',
+            ),
+
+            metricRow(
+              'Collected Portions',
+              '${summary.collectedPortions}',
+            ),
+
+            metricRow(
+              'Expired / Unclaimed',
+              '${summary.expiredAvailablePortions}',
+            ),
+
+            metricRow(
+              'Open/Res',
+              '${summary.currentAvailablePortions + summary.pendingPickupPortions}',
+            ),
+
+            metricRow(
+              'Collection Rate',
+              '${summary.collectionRate.toStringAsFixed(1)}%',
+            ),
+
+            metricRow(
+              'Expiry Rate',
+              '${summary.expiryRate.toStringAsFixed(1)}%',
+            ),
+
+            // Financial summary.
+            sectionTitle('2. Financial Summary'),
+
+            metricRow(
+              'Gross Sales',
+              money(financial.grossSales),
+            ),
+
+            metricRow(
+              'Refunds',
+              money(financial.refundedAmount),
+            ),
+
+            pw.Divider(),
+
+            metricRow(
+              'Net Sales',
+              money(financial.netSales),
+            ),
+
+            metricRow(
+              'Paid Transactions',
+              '${financial.paidTransactions}',
+            ),
+
+            metricRow(
+              'Refunded Transactions',
+              '${financial.refundedTransactions}',
+            ),
+
+            metricRow(
+              'Free Claims',
+              '${financial.freeClaims}',
+            ),
+
+            // Payment channels.
+            sectionTitle('3. Payment Channel Summary'),
+
+            pw.TableHelper.fromTextArray(
+              headers: [
+                'Channel',
+                'Paid',
+                'Net Sales',
+              ],
+              data: channels.map((channel) {
+                return [
+                  channel.channel,
+                  '${channel.paidTransactions}',
+                  money(channel.netAmount),
+                ];
+              }).toList(),
+
+              headerDecoration: const pw.BoxDecoration(
+                color: PdfColors.green800,
+              ),
+
+              headerStyle: pw.TextStyle(
+                color: PdfColors.white,
+                fontWeight: pw.FontWeight.bold,
+              ),
+
+              cellStyle: const pw.TextStyle(
+                fontSize: 10,
+              ),
+
+              cellPadding: const pw.EdgeInsets.all(7),
+            ),
+
+            // Food listings breakdown.
+            sectionTitle('4. Food Listings Breakdown'),
+
+            if (data.listings.isEmpty)
+              pw.Text('No food listings found.'),
+
+            if (data.listings.isNotEmpty)
+              pw.TableHelper.fromTextArray(
+                headers: [
+                  'Food Name',
+                  'Est. Listed',
+                  'Collected',
+                  'Open/Res',
+                  'Expired',
+                ],
+
+                data: data.listings.map((listing) {
+                  final reservations =
+                  data.reservations.where(
+                        (reservation) =>
+                    reservation.listingId ==
+                        listing.listingId,
+                  );
+
+                  int collected = 0;
+                  int reserved = 0;
+
+                  for (final reservation in reservations) {
+                    if (reservation.isCompleted) {
+                      collected += reservation.quantity;
+                    } else if (
+                    reservation.isAwaitingPickup) {
+                      reserved += reservation.quantity;
+                    }
+                  }
+
+                  final expired =
+                  _analyticsService.isListingExpired(
+                    listing,
+                  )
+                      ? listing.quantityAvailable
+                      : 0;
+
+                  final available =
+                  _analyticsService.isListingAvailable(
+                    listing,
+                  )
+                      ? listing.quantityAvailable
+                      : 0;
+
+                  final openRes = available + reserved;
+
+                  final estimatedListed =
+                      collected + openRes + expired;
+
+                  return [
+                    listing.foodName,
+                    '$estimatedListed',
+                    '$collected',
+                    '$openRes',
+                    '$expired',
+                  ];
+                }).toList(),
+
+                headerDecoration: const pw.BoxDecoration(
+                  color: PdfColors.green800,
+                ),
+
+                headerStyle: pw.TextStyle(
+                  color: PdfColors.white,
+                  fontWeight: pw.FontWeight.bold,
+                  fontSize: 9,
+                ),
+
+                cellStyle: const pw.TextStyle(
+                  fontSize: 9,
+                ),
+
+                cellPadding: const pw.EdgeInsets.all(6),
+              ),
+
+            // Transaction details.
+            sectionTitle('5. Transaction Details'),
+
+            if (data.reservations.isEmpty)
+              pw.Text('No transaction records found.'),
+
+            if (data.reservations.isNotEmpty)
+              pw.TableHelper.fromTextArray(
+                headers: [
+                  'Food',
+                  'Qty',
+                  'Amount',
+                  'Payment',
+                  'Reservation',
+                ],
+
+                data: data.reservations.map((reservation) {
+                  final payment = data.getPayment(
+                    reservation.reservationId,
+                  );
+
+                  String foodName = 'Unknown Food';
+
+                  for (final listing in data.listings) {
+                    if (listing.listingId ==
+                        reservation.listingId) {
+                      foodName = listing.foodName;
+                      break;
+                    }
+                  }
+
+                  final isFree =
+                      reservation.totalPrice == 0 &&
+                          (reservation.isConfirmed ||
+                              reservation.isCompleted);
+
+                  final paymentStatus = payment?.status ??
+                      (isFree ? 'Free' : 'Not recorded');
+
+                  return [
+                    foodName,
+                    '${reservation.quantity}',
+                    money(
+                      payment?.amount ??
+                          reservation.totalPrice,
+                    ),
+                    paymentStatus,
+                    reservation.status,
+                  ];
+                }).toList(),
+
+                headerDecoration: const pw.BoxDecoration(
+                  color: PdfColors.green800,
+                ),
+
+                headerStyle: pw.TextStyle(
+                  color: PdfColors.white,
+                  fontWeight: pw.FontWeight.bold,
+                  fontSize: 9,
+                ),
+
+                cellStyle: const pw.TextStyle(
+                  fontSize: 9,
+                ),
+
+                cellPadding: const pw.EdgeInsets.all(6),
+              ),
+
+            // Recommendation.
+            sectionTitle('6. SecondPlate Planning Insight'),
+
+            pw.Container(
+              width: double.infinity,
+              padding: const pw.EdgeInsets.all(12),
+              color: PdfColors.green50,
+              child: pw.Text(
+                recommendation,
+                style: const pw.TextStyle(
+                  fontSize: 11,
+                ),
+              ),
+            ),
+
+            // Important report notes.
+            sectionTitle('7. Report Notes'),
+
+            pw.Text(
+              'Listed portions are estimated using current '
+                  'stock and reservation records.\n\n'
+                  'Collected portions are based on completed '
+                  'reservations.\n\n'
+                  'Financial information is based on recorded '
+                  'payment transactions.\n\n'
+                  'Date filters are based on food listing '
+                  'creation dates.\n\n'
+                  'Refund calculations assume full refunds.',
+              style: const pw.TextStyle(
+                fontSize: 10,
+                color: PdfColors.grey700,
+              ),
+            ),
+          ],
+        ),
+      );
+
+      // Convert PDF document into file bytes.
+      final pdfBytes = await pdf.save();
 
       final fileName =
           'SecondPlate_Merchant_Report_'
-          '${now.year}-'
-          '${now.month.toString().padLeft(2, '0')}-'
-          '${now.day.toString().padLeft(2, '0')}_'
-          '${now.hour.toString().padLeft(2, '0')}'
-          '${now.minute.toString().padLeft(2, '0')}'
-          '${now.second.toString().padLeft(2, '0')}';
+          '${generatedAt.millisecondsSinceEpoch}';
 
-      // Open the Save As dialog.
+      // Open Save As dialog.
       final savedPath = await FileSaver.instance.saveAs(
         name: fileName,
-        bytes: csvBytes,
-        fileExtension: 'csv',
+        bytes: pdfBytes,
+        fileExtension: 'pdf',
         mimeType: MimeType.custom,
-        customMimeType: 'text/csv',
+        customMimeType: 'application/pdf',
       );
 
       if (!mounted) return;
 
       if (savedPath == null || savedPath.isEmpty) {
-        _showCopyMessage('CSV export cancelled.');
+        _showCopyMessage('PDF download cancelled.');
         return;
       }
 
       _showCopyMessage(
-        'Merchant report CSV exported successfully!',
+        'Merchant report PDF downloaded successfully!',
       );
-
     } catch (e) {
       if (!mounted) return;
 
-      _showCopyMessage('Export failed: $e');
+      _showCopyMessage(
+        'PDF export failed: $e',
+      );
     }
   }
 
@@ -2423,19 +2616,19 @@ class _MerchantAnalyticsScreenState
 
                           _reportMetricRow(
                             'Gross Paid Sales:',
-                            'Not available',
+                            'RM ${_financialSummary.grossSales.toStringAsFixed(2)}',
                           ),
 
                           _reportMetricRow(
                             'Refunds:',
-                            'Not available',
+                            'RM ${_financialSummary.refundedAmount.toStringAsFixed(2)}',
                           ),
 
                           const Divider(height: 20),
 
                           _reportMetricRow(
                             'Net Sales Revenue:',
-                            'Not available',
+                            'RM ${_financialSummary.netSales.toStringAsFixed(2)}',
                             bold: true,
                             valueColor: primaryGreen,
                             fontSize: 16,
@@ -2492,12 +2685,12 @@ class _MerchantAnalyticsScreenState
                       children: [
                         Expanded(
                           child: ElevatedButton.icon(
-                            onPressed: _exportMerchantReportCsv,
+                            onPressed: _exportMerchantReportPdf,
                             icon: const Icon(
-                              Icons.download_outlined,
+                              Icons.picture_as_pdf_outlined,
                               size: 19,
                             ),
-                            label: const Text('Download CSV'),
+                            label: const Text('Download PDF'),
                             style: ElevatedButton.styleFrom(
                               backgroundColor: primaryGreen,
                               foregroundColor: Colors.white,

@@ -154,8 +154,7 @@ class _CustomerImpactScreenState extends State<CustomerImpactScreen> {
                 const SizedBox(height: 4),
 
                 const Text(
-                  'Your personal contribution to UN SDG 12 '
-                  '(Zero Waste) & student living cost savings.',
+                  'Rescue food, reduce waste, save money, and contribute to UN SDG 12.',
                   style: TextStyle(
                     fontSize: 12,
                     height: 1.4,
