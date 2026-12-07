@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../models/food_listing.dart';
-import 'status_chip.dart';
 
 /// Customer listing card (matches the "CustHome" Figma frame).
 /// Tap the card to open the details sheet, where the customer can reserve.
@@ -76,7 +75,21 @@ class ListingCard extends StatelessWidget {
                         ),
                         if (l.status == ListingStatus.lowStock) ...[
                           const SizedBox(width: 6),
-                          StatusChip(l.status),
+                          // Customer wording: "Almost Sold Out"
+                          // (the merchant screens still use StatusChip).
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFFEDD5),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Text('Almost Sold Out',
+                                style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w600,
+                                    color: Color(0xFFC2410C))),
+                          ),
                         ],
                       ]),
                       const SizedBox(height: 2),
