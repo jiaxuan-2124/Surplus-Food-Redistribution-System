@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+
 import '../../auth/screens/login_screen.dart';
 import '../services/role_service.dart';
 
@@ -77,24 +80,27 @@ class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
     }
 
     final businessNameCtrl = TextEditingController(
-      text: (details['business_name'] ?? profile['business_name'] ?? '').toString(),
+      text: (details['business_name'] ?? profile['business_name'] ?? '')
+          .toString(),
     );
     final ownerNameCtrl = TextEditingController(
-      text: (extraDesc['owner_name'] ??
-              profile['owner_name'] ??
-              profile['full_name'] ??
-              '')
-          .toString(),
+      text:
+          (extraDesc['owner_name'] ??
+                  profile['owner_name'] ??
+                  profile['full_name'] ??
+                  '')
+              .toString(),
     );
     final ssmCtrl = TextEditingController(
       text: (extraDesc['ssm_number'] ?? profile['ssm_number'] ?? '').toString(),
     );
     final phoneCtrl = TextEditingController(
-      text: (extraDesc['phone'] ??
-              profile['phone_number'] ??
-              profile['phone'] ??
-              '')
-          .toString(),
+      text:
+          (extraDesc['phone'] ??
+                  profile['phone_number'] ??
+                  profile['phone'] ??
+                  '')
+              .toString(),
     );
 
     String? jakimFileName =
@@ -102,13 +108,23 @@ class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
     if (jakimFileName != null && jakimFileName.trim().isEmpty) {
       jakimFileName = null;
     }
+    Uint8List? jakimBytes;
+
+    String? hygieneFileName =
+        (extraDesc['hygiene_cert'] ?? profile['hygiene_cert'])?.toString();
+    if (hygieneFileName != null && hygieneFileName.trim().isEmpty) {
+      hygieneFileName = null;
+    }
+    Uint8List? hygieneBytes;
+    bool hygieneError = false;
 
     String selectedHub = _campusHubs.first;
-    final existingHub = (extraDesc['campus_hub'] ??
-            details['business_address'] ??
-            profile['campus_hub'] ??
-            '')
-        .toString();
+    final existingHub =
+        (extraDesc['campus_hub'] ??
+                details['business_address'] ??
+                profile['campus_hub'] ??
+                '')
+            .toString();
     if (_campusHubs.contains(existingHub)) {
       selectedHub = existingHub;
     }
@@ -171,7 +187,10 @@ class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
                       // 1. Premise / Business Name
                       const Text(
                         'Premise / Business Name *',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                       const SizedBox(height: 6),
                       TextFormField(
@@ -212,7 +231,8 @@ class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
                                     if (v == null || v.trim().isEmpty) {
                                       return 'Enter name';
                                     }
-                                    if (!RegExp(r'^[a-zA-Z\s.]+$').hasMatch(v.trim())) {
+                                    if (!RegExp(r'^[a-zA-Z\s.]+$')
+                                        .hasMatch(v.trim())) {
                                       return 'Letters only';
                                     }
                                     return null;
@@ -240,7 +260,8 @@ class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
                                     hintText: '002984120-T',
                                     border: OutlineInputBorder(),
                                   ),
-                                  validator: (v) => (v == null || v.trim().isEmpty)
+                                  validator: (v) =>
+                                      (v == null || v.trim().isEmpty)
                                       ? 'Enter SSM no'
                                       : null,
                                 ),
@@ -251,7 +272,7 @@ class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
                       ),
                       const SizedBox(height: 14),
 
-                      // 3. JAKIM Halal Cert File Upload + Phone
+                      // 3. JAKIM Halal Cert (optional) + Phone
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -260,7 +281,7 @@ class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 const Text(
-                                  'JAKIM Halal Cert',
+                                  'JAKIM Halal Cert (optional)',
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.bold,
@@ -269,14 +290,17 @@ class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
                                 const SizedBox(height: 6),
                                 InkWell(
                                   onTap: () async {
-                                    final result =
-                                        await FilePicker.platform.pickFiles(
-                                      type: FileType.custom,
-                                      allowedExtensions: ['pdf'],
-                                    );
+                                    final result = await FilePicker.platform
+                                        .pickFiles(
+                                          type: FileType.custom,
+                                          allowedExtensions: ['pdf'],
+                                          withData: true,
+                                        );
                                     if (result != null) {
                                       setSheetState(() {
-                                        jakimFileName = result.files.single.name;
+                                        jakimFileName =
+                                            result.files.single.name;
+                                        jakimBytes = result.files.single.bytes;
                                       });
                                     }
                                   },
@@ -355,10 +379,80 @@ class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
                       ),
                       const SizedBox(height: 14),
 
-                      // 4. Primary Campus Hub Dropdown
+                      // 4. Premises Hygiene Certificate (REQUIRED)
+                      const Text(
+                        'Premises Hygiene Certificate *',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      InkWell(
+                        onTap: () async {
+                          final result = await FilePicker.platform.pickFiles(
+                            type: FileType.custom,
+                            allowedExtensions: ['pdf'],
+                            withData: true,
+                          );
+                          if (result != null) {
+                            setSheetState(() {
+                              hygieneFileName = result.files.single.name;
+                              hygieneBytes = result.files.single.bytes;
+                              hygieneError = false;
+                            });
+                          }
+                        },
+                        child: Container(
+                          height: 56,
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          decoration: BoxDecoration(
+                            border: Border.all(
+                              color: hygieneError ? Colors.red : Colors.grey,
+                            ),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  hygieneFileName ?? 'Upload PDF file',
+                                  style: TextStyle(
+                                    color: hygieneFileName != null
+                                        ? Colors.black
+                                        : Colors.grey[600],
+                                    fontSize: 12,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              const Icon(
+                                Icons.cloud_upload_outlined,
+                                color: Colors.grey,
+                                size: 20,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (hygieneError)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 6, left: 12),
+                          child: Text(
+                            'Hygiene certificate is required',
+                            style: TextStyle(color: Colors.red, fontSize: 12),
+                          ),
+                        ),
+                      const SizedBox(height: 14),
+
+                      // 5. Primary Campus Hub Dropdown
                       const Text(
                         'Primary Campus Hub',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                       const SizedBox(height: 6),
                       DropdownButtonFormField<String>(
@@ -400,14 +494,22 @@ class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
                               ? null
                               : () async {
                                   if (!formKey.currentState!.validate()) return;
+                                  if (hygieneFileName == null ||
+                                      hygieneFileName!.trim().isEmpty) {
+                                    setSheetState(() => hygieneError = true);
+                                    return;
+                                  }
                                   setSheetState(() => submitting = true);
                                   final ok = await RoleService.reapplyMerchant(
                                     businessName: businessNameCtrl.text,
                                     ownerName: ownerNameCtrl.text,
                                     ssmNumber: ssmCtrl.text,
                                     halalStatus: jakimFileName ?? '',
+                                    hygieneCert: hygieneFileName!,
                                     phone: phoneCtrl.text,
                                     campusHub: selectedHub,
+                                    hygieneBytes: hygieneBytes,
+                                    halalBytes: jakimBytes,
                                   );
                                   if (ctx.mounted) {
                                     Navigator.pop(ctx, ok);
@@ -483,14 +585,12 @@ class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
       iconData = Icons.check_circle_outline_rounded;
       accentColor = primaryColor;
       titleText = 'Application Approved!';
-      subtitleText =
-          'Your merchant account has been approved by the administrator. Please log in again to access your Merchant Dashboard.';
+      subtitleText = 'Your merchant account has been approved by the administrator. Please log in again to access your Merchant Dashboard.';
     } else if (isRejected) {
       iconData = Icons.cancel_outlined;
       accentColor = Colors.red.shade700;
       titleText = 'Application Rejected';
-      subtitleText =
-          'Your merchant registration was not approved. You can re-enter your store details and submit a new registration for review.';
+      subtitleText = 'Your merchant registration was not approved. You can re-enter your store details and submit a new registration for review.';
     }
 
     return PopScope(
@@ -503,11 +603,7 @@ class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(
-                  iconData,
-                  size: 72,
-                  color: accentColor,
-                ),
+                Icon(iconData, size: 72, color: accentColor),
                 const SizedBox(height: 20),
                 Text(
                   titleText,

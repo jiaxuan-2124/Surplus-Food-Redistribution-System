@@ -2,6 +2,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../models/reservation.dart';
 import '../services/reservation_service.dart';
+import '../../payment/services/payment_service.dart';
+import '../../pickup_qr/services/pickup_reminder_service.dart';
 import '../widgets/pass_card.dart';
 import '../widgets/payment_handoff.dart';
 
@@ -28,6 +30,15 @@ class _CustomerPassesScreenState extends State<CustomerPassesScreen> {
   bool _loading = true;
   bool _error = false;
   int _tab = 0; // 0 = Active, 1 = History
+  String _historyFilter = 'All';
+  static const _historyFilters = [
+    'All',
+    'Collected',
+    'Refunded',
+    'Expired',
+    'Missed',
+    'Cancelled',
+  ];
   final Set<String> _busyIds = {};
 
   StreamSubscription<List<Map<String, dynamic>>>? _sub;
@@ -144,6 +155,46 @@ class _CustomerPassesScreenState extends State<CustomerPassesScreen> {
     await _load();
   }
 
+  /// Refund request for a PAID pass. Simulation: the order is marked as
+  /// refunded and the customer is told it has been processed for refund.
+  Future<void> _refund(Reservation r) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Request a refund?'),
+        content: Text(
+          'Your order for ${r.portionsLabel} of "${r.foodName ?? 'this food'}" '
+          '(${r.priceLabel}) will be processed for refund and the pass will '
+          'no longer be valid.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Keep my order'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Request refund',
+                style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+
+    setState(() => _busyIds.add(r.reservationId));
+    try {
+      await PaymentService().requestRefund(r.reservationId);
+      await PickupReminderService.cancelReminders(r.reservationId);
+      _snack('Your order has been processed for refund.', color: _green);
+    } catch (e) {
+      _snack(PaymentService.friendlyError(e), color: Colors.red.shade700);
+    } finally {
+      if (mounted) setState(() => _busyIds.remove(r.reservationId));
+    }
+    await _load();
+  }
+
   // ---------- UI pieces ----------
   Widget _segment(String label, int index) {
     final selected = _tab == index;
@@ -185,7 +236,8 @@ class _CustomerPassesScreenState extends State<CustomerPassesScreen> {
   Widget _activeCard(Reservation r) => PassCard(
         reservation: r,
         busy: _busyIds.contains(r.reservationId),
-        onView: () => showPassDetails(context, r, onCancel: () => _cancel(r)),
+        onView: () => showPassDetails(context, r,
+            onCancel: () => _cancel(r), onRefund: () => _refund(r)),
       );
 
   /// "Complete your payment" bar for an unpaid reservation.
@@ -340,17 +392,74 @@ class _CustomerPassesScreenState extends State<CustomerPassesScreen> {
     );
   }
 
+  Widget _historyFilterBar() {
+    final allHistory = _history;
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        children: _historyFilters.map((label) {
+          final selected = _historyFilter == label;
+          final count = label == 'All'
+              ? allHistory.length
+              : allHistory.where((r) => r.statusLabel == label).length;
+          return Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: GestureDetector(
+              onTap: () => setState(() => _historyFilter = label),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                decoration: BoxDecoration(
+                  color: selected ? _green : Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: selected ? _green : Colors.grey.shade400,
+                  ),
+                ),
+                child: Text(
+                  '$label ($count)',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: selected ? Colors.white : Colors.black87,
+                  ),
+                ),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
   Widget _historyList() {
-    final history = _history;
-    return _scrollList(
-      [
-        for (final group in const ['Today', 'Past 7 days'])
-          if (history.any((r) => r.historyGroup == group)) ...[
-            _header(group),
-            ...history.where((r) => r.historyGroup == group).map(_historyCard),
-          ],
+    final allHistory = _history;
+    final history = _historyFilter == 'All'
+        ? allHistory
+        : allHistory.where((r) => r.statusLabel == _historyFilter).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _historyFilterBar(),
+        Expanded(
+          child: _scrollList(
+            [
+              for (final group in const ['Today', 'Past 7 days'])
+                if (history.any((r) => r.historyGroup == group)) ...[
+                  _header(group),
+                  ...history
+                      .where((r) => r.historyGroup == group)
+                      .map(_historyCard),
+                ],
+            ],
+            _historyFilter == 'All'
+                ? 'No past passes yet'
+                : 'No $_historyFilter passes',
+          ),
+        ),
       ],
-      'No past passes yet',
     );
   }
 
