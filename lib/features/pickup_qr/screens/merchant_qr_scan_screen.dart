@@ -609,43 +609,14 @@ class _MerchantQrScanScreenState extends State<MerchantQrScanScreen> {
                   ),
                 ),
 
-                // Translucent dark overlay with centered transparent scan cutout
-                ColorFiltered(
-                  colorFilter: ColorFilter.mode(
-                    Colors.black.withValues(alpha: 0.48),
-                    BlendMode.srcOut,
-                  ),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      Container(
-                        decoration: const BoxDecoration(
-                          color: Colors.black,
-                          backgroundBlendMode: BlendMode.dstOut,
-                        ),
-                      ),
-                      Center(
-                        child: Container(
-                          width: 250,
-                          height: 250,
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                // Crisp mint aiming frame border
-                Center(
-                  child: Container(
-                    width: 250,
-                    height: 250,
-                    decoration: BoxDecoration(
-                      border: Border.all(color: _mint, width: 3),
-                      borderRadius: BorderRadius.circular(20),
+                // Impeller-safe translucent dark overlay with transparent rounded cutout
+                IgnorePointer(
+                  child: CustomPaint(
+                    painter: _ScannerOverlayPainter(
+                      cutoutSize: 250,
+                      borderRadius: 20,
+                      overlayColor: Colors.black.withValues(alpha: 0.48),
+                      borderColor: _mint,
                     ),
                   ),
                 ),
@@ -740,4 +711,58 @@ class _MerchantQrScanScreenState extends State<MerchantQrScanScreen> {
       ),
     );
   }
+}
+
+/// Draws a translucent dark scrim with a guaranteed-transparent rounded
+/// center cutout (using `PathFillType.evenOdd`, safe on both Skia and Impeller).
+class _ScannerOverlayPainter extends CustomPainter {
+  final double cutoutSize;
+  final double borderRadius;
+  final Color overlayColor;
+  final Color borderColor;
+
+  const _ScannerOverlayPainter({
+    required this.cutoutSize,
+    required this.borderRadius,
+    required this.overlayColor,
+    required this.borderColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cutoutRect = Rect.fromCenter(
+      center: Offset(size.width / 2, size.height / 2),
+      width: cutoutSize,
+      height: cutoutSize,
+    );
+    final cutoutRRect = RRect.fromRectAndRadius(
+      cutoutRect,
+      Radius.circular(borderRadius),
+    );
+
+    final scrimPath = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(Offset.zero & size)
+      ..addRRect(cutoutRRect);
+
+    canvas.drawPath(
+      scrimPath,
+      Paint()..color = overlayColor,
+    );
+
+    canvas.drawRRect(
+      cutoutRRect,
+      Paint()
+        ..color = borderColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _ScannerOverlayPainter oldDelegate) =>
+      oldDelegate.cutoutSize != cutoutSize ||
+      oldDelegate.borderRadius != borderRadius ||
+      oldDelegate.overlayColor != overlayColor ||
+      oldDelegate.borderColor != borderColor;
 }
