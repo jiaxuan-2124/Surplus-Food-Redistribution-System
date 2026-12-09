@@ -29,11 +29,11 @@ class _MerchantQrScanScreenState extends State<MerchantQrScanScreen> {
     'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
   ];
 
-  String _formatVerifiedAt(DateTime d) {
-    final hm =
-        '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
-    return '${d.day} ${_months[d.month - 1]}, $hm';
-  }
+  String _formatDateHeader(DateTime d) =>
+      '${d.day} ${_months[d.month - 1]} ${d.year}';
+
+  String _formatTimeOnly(DateTime d) =>
+      '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 
   @override
   void dispose() {
@@ -386,78 +386,122 @@ class _MerchantQrScanScreenState extends State<MerchantQrScanScreen> {
                                     ],
                                   ),
                                 )
-                              : ListView.builder(
-                                  controller: scrollController,
-                                  padding: const EdgeInsets.all(16),
-                                  itemCount: items.length,
-                                  itemBuilder: (_, i) {
-                                    final r = items[i];
-                                    return Container(
-                                      margin: const EdgeInsets.only(bottom: 10),
-                                      padding: const EdgeInsets.all(14),
-                                      decoration: BoxDecoration(
-                                        color: Colors.white,
-                                        borderRadius: BorderRadius.circular(14),
-                                        border: Border.all(
-                                          color: Colors.grey.shade300,
-                                        ),
-                                      ),
-                                      child: Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          const Padding(
-                                            padding: EdgeInsets.only(top: 2),
-                                            child: Icon(
-                                              Icons.check_circle,
-                                              color: _green,
-                                              size: 22,
+                              : Builder(
+                                  builder: (_) {
+                                    // Group scans by exact date (e.g. "9 Dec 2026"), newest first
+                                    final grouped = <String, List<PickupVerificationResult>>{};
+                                    for (final r in items) {
+                                      final dateKey = _formatDateHeader(r.verifiedAt);
+                                      grouped.putIfAbsent(dateKey, () => []).add(r);
+                                    }
+
+                                    final children = <Widget>[];
+                                    for (final entry in grouped.entries) {
+                                      // Full-width light-grey date banner (like bank transaction history)
+                                      children.add(
+                                        Container(
+                                          width: double.infinity,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 20,
+                                            vertical: 10,
+                                          ),
+                                          color: const Color(0xFFF1F3F4),
+                                          child: Text(
+                                            entry.key,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                              color: Colors.grey.shade700,
                                             ),
                                           ),
-                                          const SizedBox(width: 12),
-                                          Expanded(
-                                            child: Column(
+                                        ),
+                                      );
+
+                                      final dayItems = entry.value;
+                                      for (var i = 0; i < dayItems.length; i++) {
+                                        final r = dayItems[i];
+                                        children.add(
+                                          Container(
+                                            color: Colors.white,
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 20,
+                                              vertical: 14,
+                                            ),
+                                            child: Row(
                                               crossAxisAlignment:
                                                   CrossAxisAlignment.start,
                                               children: [
+                                                const Padding(
+                                                  padding: EdgeInsets.only(top: 2),
+                                                  child: Icon(
+                                                    Icons.check_circle,
+                                                    color: _green,
+                                                    size: 20,
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 12),
+                                                Expanded(
+                                                  child: Column(
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment.start,
+                                                    children: [
+                                                      Text(
+                                                        '${r.foodName} (${r.portionsLabel})',
+                                                        style: const TextStyle(
+                                                          fontWeight: FontWeight.w800,
+                                                          fontSize: 14,
+                                                          color: Color(0xFF111827),
+                                                        ),
+                                                      ),
+                                                      const SizedBox(height: 3),
+                                                      Text(
+                                                        '${r.passCode} · ${r.paymentMethod}',
+                                                        style: TextStyle(
+                                                          fontSize: 12,
+                                                          color: Colors.grey.shade700,
+                                                        ),
+                                                      ),
+                                                      const SizedBox(height: 2),
+                                                      Text(
+                                                        'Verified at ${_formatTimeOnly(r.verifiedAt)}',
+                                                        style: TextStyle(
+                                                          fontSize: 11,
+                                                          color: Colors.grey.shade500,
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 10),
                                                 Text(
-                                                  '${r.foodName} (${r.portionsLabel})',
+                                                  r.priceLabel,
                                                   style: const TextStyle(
                                                     fontWeight: FontWeight.w800,
                                                     fontSize: 14,
-                                                    color: Color(0xFF111827),
-                                                  ),
-                                                ),
-                                                const SizedBox(height: 3),
-                                                Text(
-                                                  '${r.passCode} · ${r.paymentMethod}',
-                                                  style: TextStyle(
-                                                    fontSize: 12,
-                                                    color: Colors.grey.shade700,
-                                                  ),
-                                                ),
-                                                const SizedBox(height: 2),
-                                                Text(
-                                                  'Verified ${_formatVerifiedAt(r.verifiedAt)}',
-                                                  style: TextStyle(
-                                                    fontSize: 11,
-                                                    color: Colors.grey.shade500,
+                                                    color: _green,
                                                   ),
                                                 ),
                                               ],
                                             ),
                                           ),
-                                          const SizedBox(width: 8),
-                                          Text(
-                                            r.priceLabel,
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w800,
-                                              fontSize: 14,
-                                              color: _green,
+                                        );
+                                        if (i < dayItems.length - 1) {
+                                          children.add(
+                                            Divider(
+                                              height: 1,
+                                              indent: 52,
+                                              endIndent: 20,
+                                              color: Colors.grey.shade200,
                                             ),
-                                          ),
-                                        ],
-                                      ),
+                                          );
+                                        }
+                                      }
+                                    }
+
+                                    return ListView(
+                                      controller: scrollController,
+                                      padding: const EdgeInsets.only(bottom: 24),
+                                      children: children,
                                     );
                                   },
                                 ),
@@ -512,139 +556,184 @@ class _MerchantQrScanScreenState extends State<MerchantQrScanScreen> {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+      body: Column(
         children: [
-          // Header banner
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: _green,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: const Row(
+          // Large edge-to-edge camera scanner (~80% of screen height)
+          Expanded(
+            child: Stack(
+              fit: StackFit.expand,
               children: [
-                Icon(Icons.qr_code_scanner, color: _mint, size: 28),
-                SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                MobileScanner(
+                  controller: _scannerController,
+                  onDetect: (capture) {
+                    for (final barcode in capture.barcodes) {
+                      final raw = barcode.rawValue;
+                      if (raw != null && raw.trim().isNotEmpty) {
+                        _handleCode(raw);
+                        break;
+                      }
+                    }
+                  },
+                  errorBuilder: (context, error, child) => Container(
+                    color: const Color(0xFF111827),
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.videocam_off_outlined,
+                          color: Colors.white54,
+                          size: 46,
+                        ),
+                        const SizedBox(height: 12),
+                        const Text(
+                          'Camera unavailable on this device',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Use "Enter Pass Code Manually" below to verify pickup.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Colors.grey.shade400,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                // Translucent dark overlay with centered transparent scan cutout
+                ColorFiltered(
+                  colorFilter: ColorFilter.mode(
+                    Colors.black.withValues(alpha: 0.48),
+                    BlendMode.srcOut,
+                  ),
+                  child: Stack(
+                    fit: StackFit.expand,
                     children: [
-                      Text(
-                        'Scan Customer Pickup Pass',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 15,
+                      Container(
+                        decoration: const BoxDecoration(
+                          color: Colors.black,
+                          backgroundBlendMode: BlendMode.dstOut,
                         ),
                       ),
-                      SizedBox(height: 2),
-                      Text(
-                        'Point the camera at the customer\'s QR code to confirm collection.',
-                        style: TextStyle(color: _mint, fontSize: 12),
+                      Center(
+                        child: Container(
+                          width: 250,
+                          height: 250,
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                        ),
                       ),
                     ],
                   ),
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
 
-          // Camera scanner box
-          ClipRRect(
-            borderRadius: BorderRadius.circular(18),
-            child: SizedBox(
-              height: 300,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  MobileScanner(
-                    controller: _scannerController,
-                    onDetect: (capture) {
-                      for (final barcode in capture.barcodes) {
-                        final raw = barcode.rawValue;
-                        if (raw != null && raw.trim().isNotEmpty) {
-                          _handleCode(raw);
-                          break;
-                        }
-                      }
-                    },
-                    errorBuilder: (context, error, child) => Container(
-                      color: const Color(0xFF111827),
-                      alignment: Alignment.center,
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
+                // Crisp mint aiming frame border
+                Center(
+                  child: Container(
+                    width: 250,
+                    height: 250,
+                    decoration: BoxDecoration(
+                      border: Border.all(color: _mint, width: 3),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                  ),
+                ),
+
+                // Floating instruction pill near the top of the viewfinder
+                Positioned(
+                  top: 20,
+                  left: 24,
+                  right: 24,
+                  child: Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.62),
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                      child: const Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(
-                            Icons.videocam_off_outlined,
-                            color: Colors.white54,
-                            size: 42,
-                          ),
-                          const SizedBox(height: 10),
-                          const Text(
-                            'Camera unavailable on this device',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Use "Enter Pass Code Manually" below to verify pickup.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: Colors.grey.shade400,
-                              fontSize: 12,
+                          Icon(Icons.qr_code_scanner, color: _mint, size: 17),
+                          SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              'Align customer\'s QR pass inside the frame',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
                         ],
                       ),
                     ),
                   ),
-                  // Aiming frame overlay
-                  Center(
-                    child: Container(
-                      width: 200,
-                      height: 200,
-                      decoration: BoxDecoration(
-                        border: Border.all(color: _mint, width: 3),
-                        borderRadius: BorderRadius.circular(16),
+                ),
+
+                if (_processing)
+                  Container(
+                    color: Colors.black54,
+                    alignment: Alignment.center,
+                    child: const CircularProgressIndicator(color: _mint),
+                  ),
+              ],
+            ),
+          ),
+
+          // Compact bottom manual-entry panel (~15–20% of screen)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              border: Border(top: BorderSide(color: Colors.grey.shade200)),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: _green,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed: _processing ? null : _openManualDialog,
+                    icon: const Icon(Icons.keyboard_alt_outlined, size: 20),
+                    label: const Text(
+                      'Enter Pass Code Manually',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
                       ),
                     ),
                   ),
-                  if (_processing)
-                    Container(
-                      color: Colors.black54,
-                      alignment: Alignment.center,
-                      child: const CircularProgressIndicator(color: _mint),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // Manual code entry button (great for emulator / damaged screen)
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: _green,
-                side: const BorderSide(color: _green, width: 1.4),
-                backgroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
                 ),
-              ),
-              onPressed: _processing ? null : _openManualDialog,
-              icon: const Icon(Icons.keyboard_alt_outlined, size: 20),
-              label: const Text(
-                'Enter Pass Code Manually',
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-              ),
+                const SizedBox(height: 6),
+                Text(
+                  'Or type the SFRS-XXXXXX code if the camera cannot scan',
+                  style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                ),
+              ],
             ),
           ),
         ],
