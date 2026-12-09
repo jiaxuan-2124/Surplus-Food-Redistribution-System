@@ -4,6 +4,7 @@ import '../../analytics/screens/merchant_analytics_screen.dart';
 import '../widgets/nav_icons.dart';
 import 'merchant_profile_screen.dart';
 import '../../food_listing/screens/merchant_dashboard_screen.dart';
+import '../../pickup_qr/screens/merchant_qr_scan_screen.dart';
 
 /// Merchant shell (Figma row 2): Surplus | QR Scan | Insights | My Store.
 class MerchantMainScreen extends StatefulWidget {
@@ -19,11 +20,7 @@ class _MerchantMainScreenState extends State<MerchantMainScreen> {
 
   static const List<Widget> _tabs = [
     MerchantDashboardScreen(),
-    _PlaceholderTab(
-      title: 'QR Scan',
-      icon: Icons.qr_code_scanner,
-      note: 'In-store QR scanner',
-    ),
+    MerchantQrScanScreen(),
     MerchantAnalyticsScreen(),
     MerchantProfileScreen(),
   ];
@@ -80,39 +77,6 @@ class _MerchantMainScreenState extends State<MerchantMainScreen> {
               icon: SecondPlateNavIcons.myStore(color: inactiveColor),
               activeIcon: SecondPlateNavIcons.myStore(color: activeColor),
               label: 'My Store',
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _PlaceholderTab extends StatelessWidget {
-  final String title;
-  final IconData icon;
-  final String note;
-  const _PlaceholderTab({
-    required this.title,
-    required this.icon,
-    required this.note,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(title)),
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 56, color: Colors.grey),
-            const SizedBox(height: 12),
-            Text('Coming soon', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 4),
-            Text(
-              note,
-              style: const TextStyle(color: Colors.grey, fontSize: 12),
             ),
           ],
         ),

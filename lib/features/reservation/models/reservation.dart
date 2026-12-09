@@ -159,11 +159,19 @@ class Reservation {
     return status;
   }
 
+  /// A paid pass that can still be refunded (not collected, pickup not over).
+  bool get canRefund => !isFree && status == 'confirmed' && isActive;
+
+  /// Cancelled by a refund (the database sets a refund notice).
+  bool get isRefunded =>
+      status == 'cancelled' &&
+      (notice?.toLowerCase().contains('refund') ?? false);
+
   String get statusLabel => switch (displayStatus) {
         'pending' => 'Pending',
         'confirmed' => 'Confirmed',
         'completed' => 'Collected',
-        'cancelled' => 'Cancelled',
+        'cancelled' => isRefunded ? 'Refunded' : 'Cancelled',
         'expired' => 'Expired',
         'missed' => 'Missed',
         _ => displayStatus,
@@ -178,7 +186,9 @@ class Reservation {
   /// completed reservations are paid.
   String get paymentLabel => isFree
       ? 'Free'
-      : (status == 'confirmed' || status == 'completed')
+      : isRefunded
+          ? 'Refunded'
+          : (status == 'confirmed' || status == 'completed')
           ? 'Paid'
           : 'Unpaid';
 

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../pickup_qr/services/pickup_reminder_service.dart';
+import '../../pickup_qr/widgets/pickup_qr_card.dart';
 import '../models/reservation.dart';
 
 const _green = Color(0xFF1B5E37);
@@ -151,15 +153,18 @@ class PassCard extends StatelessWidget {
 }
 
 /// Details popup for a pass. Closed with the X button (there is no Done button).
-///  - Confirmed pass : paid, cannot be cancelled. The QR module adds the QR.
+///  - Confirmed pass : paid. Shows the QR and a Refund button.
 ///  - History pass   : details only
 /// A notice (pickup time changed, expired, ...) is shown under the details.
 /// A FREE active pass also has a "Cancel Reservation" button; [onCancel] is
 /// called after the popup closes (it asks for confirmation).
+/// A PAID active pass has a "Request Refund" button; [onRefund] is called
+/// after the popup closes (it asks for confirmation).
 Future<void> showPassDetails(
   BuildContext context,
   Reservation r, {
   VoidCallback? onCancel,
+  VoidCallback? onRefund,
 }) {
   var (bg, fg, icon) = _statusStyle(r.displayStatus);
 
@@ -260,24 +265,29 @@ Future<void> showPassDetails(
                   style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
               const SizedBox(height: 14),
 
-              // QR teammate: show the QR code here for a 'confirmed' pass.
-
-              // Pass code
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-                decoration: BoxDecoration(
-                  color: _dark,
-                  borderRadius: BorderRadius.circular(8),
+              // Scannable QR pass for confirmed active passes, or pass code pill for history
+              if (r.displayStatus == 'confirmed')
+                PickupQrCard(
+                  reservationId: r.reservationId,
+                  passCode: r.passCode,
+                  qrSize: 175,
+                )
+              else
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: _dark,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    r.passCode,
+                    style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.2),
+                  ),
                 ),
-                child: Text(
-                  r.passCode,
-                  style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.2),
-                ),
-              ),
               const SizedBox(height: 14),
 
               // Details
@@ -328,6 +338,67 @@ Future<void> showPassDetails(
                 ),
               ],
 
+              if (r.displayStatus == 'confirmed') ...[
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  height: 42,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: _green,
+                      side: BorderSide(color: Colors.grey.shade300),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    onPressed: () {
+                      PickupReminderService.scheduleTestReminder(r, seconds: 10);
+                      ScaffoldMessenger.of(context)
+                        ..clearSnackBars()
+                        ..showSnackBar(
+                          const SnackBar(
+                            backgroundColor: _green,
+                            content: Text(
+                              'Pickup reminder scheduled! Watch your notification bar in 10 seconds.',
+                            ),
+                          ),
+                        );
+                    },
+                    icon: const Icon(Icons.notifications_active_outlined, size: 17),
+                    label: const Text(
+                      'Test reminder (10 s)',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ],
+
+              if (r.canRefund && onRefund != null) ...[
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  height: 42,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.red.shade700,
+                      side: BorderSide(color: Colors.red.shade300),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      onRefund();
+                    },
+                    icon: const Icon(Icons.currency_exchange, size: 17),
+                    label: const Text(
+                      'Request Refund',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ],
+
               if (r.canCancelPass) ...[
                 const SizedBox(height: 16),
                 SizedBox(
@@ -351,13 +422,6 @@ Future<void> showPassDetails(
                           color: Colors.red.shade700),
                     ),
                   ),
-                ),
-              ] else if (r.displayStatus == 'confirmed') ...[
-                const SizedBox(height: 12),
-                Text(
-                  'Payment confirmed. This pass can no longer be cancelled.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
                 ),
               ],
             ],

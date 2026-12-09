@@ -1,24 +1,16 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../payment/screens/checkout_screen.dart';
 import '../models/reservation.dart';
 import '../services/reservation_service.dart';
 
 const _dark = Color(0xFF111827);
 
-/// PAYMENT TEAMMATE: this is the one place where the reservation module hands
-/// over to payment. Replace [PaymentPlaceholderScreen] with the real payment
-/// page (keep the same [reservation] input).
-///
-/// What the payment page must do:
-///  - The customer has until `reservation.paymentDeadline` (10 min after
-///    reserving). After that the database cancels the reservation and returns
-///    the stock, so do not take payment after the deadline.
-///  - On success set reservations.reservation_status = 'confirmed'.
-///    The paid pass then appears in My Passes (QR is added by the QR module).
+/// Hands over a pending reservation to the Payment module's [CheckoutScreen].
 Future<void> openPayment(BuildContext context, Reservation reservation) {
   return Navigator.of(context).push(
     MaterialPageRoute(
-      builder: (_) => PaymentPlaceholderScreen(reservation: reservation),
+      builder: (_) => CheckoutScreen(reservation: reservation),
     ),
   );
 }
