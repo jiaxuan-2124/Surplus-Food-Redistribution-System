@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../auth/screens/welcome_screen.dart';
@@ -170,8 +171,11 @@ class RoleService {
     required String ownerName,
     required String ssmNumber,
     required String halalStatus,
+    required String hygieneCert,
     required String phone,
     required String campusHub,
+    Uint8List? hygieneBytes,
+    Uint8List? halalBytes,
   }) async {
     final user = currentUser;
     if (user == null) return false;
@@ -188,6 +192,7 @@ class RoleService {
               'full_name': ownerName.trim(),
               'ssm_number': ssmNumber.trim(),
               'halal_status': halalStatus.trim(),
+              'hygiene_cert': hygieneCert.trim(),
               'phone': phone.trim(),
               'campus_hub': campusHub.trim(),
               'approval_acknowledged': false,
@@ -196,7 +201,29 @@ class RoleService {
         );
       } catch (_) {}
 
-      // 2. Update public.users owner name & phone
+      // 2. Upload newly selected certificate PDFs to merchant-docs & sync merchant_documents
+      if (hygieneBytes != null || halalBytes != null) {
+        const opts = FileOptions(contentType: 'application/pdf', upsert: true);
+        final storage = _supabase.storage.from('merchant-docs');
+        final docPayload = <String, dynamic>{'user_id': user.id};
+
+        if (hygieneBytes != null) {
+          final hygienePath = '${user.id}/hygiene.pdf';
+          await storage.uploadBinary(hygienePath, hygieneBytes, fileOptions: opts);
+          docPayload['hygiene_cert_path'] = hygienePath;
+        }
+        if (halalBytes != null) {
+          final halalPath = '${user.id}/halal.pdf';
+          await storage.uploadBinary(halalPath, halalBytes, fileOptions: opts);
+          docPayload['halal_cert_path'] = halalPath;
+        }
+
+        await _supabase
+            .from('merchant_documents')
+            .upsert(docPayload, onConflict: 'user_id');
+      }
+
+      // 3. Update public.users owner name & phone
       try {
         await _supabase.from('users').update({
           'full_name': ownerName.trim(),
@@ -204,7 +231,7 @@ class RoleService {
         }).eq('user_id', user.id);
       } catch (_) {}
 
-      // 3. Update public.merchants (keep business_description clean/null)
+      // 4. Update public.merchants (keep business_description clean/null)
       await _supabase.from('merchants').update({
         'business_name': businessName.trim(),
         'business_address': campusHub.trim(),

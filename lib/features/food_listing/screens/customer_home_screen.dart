@@ -7,6 +7,7 @@ import '../../reservation/services/reservation_service.dart';
 import '../../reservation/widgets/quantity_picker.dart';
 import '../../reservation/widgets/cancellation_policy_dialog.dart';
 import '../../reservation/widgets/payment_handoff.dart';
+import '../../pickup_qr/services/pickup_reminder_service.dart';
 
 class CustomerHomeScreen extends StatefulWidget {
   const CustomerHomeScreen({super.key});
@@ -62,8 +63,9 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
       if (!mounted || reservation == null) return;
 
       // Free food is confirmed straight away (no payment): the pass is
-      // already in My Passes.
+      // already in My Passes. Schedule the pickup reminder too.
       if (reservation.status == 'confirmed') {
+        PickupReminderService.schedulePickupReminder(reservation);
         ScaffoldMessenger.of(context)
           ..clearSnackBars()
           ..showSnackBar(SnackBar(
