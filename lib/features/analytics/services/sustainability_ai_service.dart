@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../models/sustainability_report.dart';
 
 class SustainabilityAIService {

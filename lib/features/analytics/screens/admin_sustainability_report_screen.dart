@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../models/sustainability_report.dart';
 import '../services/sustainability_report_service.dart';
+
 import 'package:intl/intl.dart';
+
 import '../services/sustainability_ai_service.dart';
 
 class AdminSustainabilityReportScreen extends StatefulWidget {
@@ -61,25 +64,19 @@ class _AdminSustainabilityReportScreenState
 
       // 3. Generate AI summary when requested.
       if (generateAI) {
-        debugPrint('AI DEBUG: Starting Gemini AI generation.');
-
         try {
           summary = await _aiService
               .generateSummary(report)
               .timeout(const Duration(seconds: 40));
 
           aiGenerated = true;
-
-          debugPrint('AI DEBUG: Gemini summary received successfully.');
         } catch (e) {
           aiError =
-          'AI summary is currently unavailable. '
+              'AI summary is currently unavailable. '
               'Showing the system-generated summary instead.';
 
-          debugPrint('AI DEBUG: Generation failed: $e');
+          debugPrint('AI summary generation failed: ${e.runtimeType}');
         }
-      } else {
-        debugPrint('AI DEBUG: Using system-generated summary.');
       }
       // 4. Check whether the screen is still active.
       if (!mounted) return;
@@ -98,15 +95,16 @@ class _AdminSustainabilityReportScreenState
 
       setState(() {
         _errorMessage =
-        'Unable to load the sustainability report. '
+            'Unable to load the sustainability report. '
             'Please try again.';
 
         _isGenerating = false;
       });
 
-      debugPrint('Sustainability report failed: $e');
+      debugPrint('Sustainability report failed: ${e.runtimeType}');
     }
   }
+
   // Format the report generation date.
   String _formatDate(DateTime date) {
     return DateFormat('dd MMM yyyy, h:mm a').format(date.toLocal());
@@ -114,9 +112,11 @@ class _AdminSustainabilityReportScreenState
 
   // Copy the complete sustainability report.
   Future<void> _copyReport() async {
-    final reportText = '''
+    final reportText =
+        '''
 SECONDPLATE SUSTAINABILITY & SDG REPORT
 Generated: ${_formatDate(_report.generatedAt)}
+Reporting Scope: All available system records
 Summary Source: ${_isAiGenerated ? 'Google Gemini AI' : 'SecondPlate System'}
 Aligned with: UN SDG 12.3 & UN SDG 2 (Zero Hunger)
 
@@ -131,9 +131,7 @@ DATA SOURCE:
 Results are calculated using SecondPlate system records.
 Customer savings are based on available original food prices.
 
-${_isAiGenerated
-        ? 'AI-GENERATED EXECUTIVE SUMMARY:'
-        : 'SYSTEM-GENERATED EXECUTIVE SUMMARY:'}
+${_isAiGenerated ? 'AI-GENERATED EXECUTIVE SUMMARY:' : 'SYSTEM-GENERATED EXECUTIVE SUMMARY:'}
 $_executiveSummary
 
 SWCORP MALAYSIA BENCHMARK:
@@ -172,14 +170,11 @@ ${_report.swCorpBenchmarkNote}
               if (_isGenerating && !_hasReport)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 60),
-                  child: Center(
-                    child: CircularProgressIndicator(color: green),
-                  ),
+                  child: Center(child: CircularProgressIndicator(color: green)),
                 ),
 
               // Display an error instead of incorrect zero values.
-              if (_errorMessage != null)
-                _buildErrorState(),
+              if (_errorMessage != null) _buildErrorState(),
 
               // Preserve the original report design.
               if (_hasReport && _errorMessage == null) ...[
@@ -197,6 +192,7 @@ ${_report.swCorpBenchmarkNote}
       ),
     );
   }
+
   // Display a retry option when database retrieval fails.
   Widget _buildErrorState() {
     return Container(
@@ -204,11 +200,7 @@ ${_report.swCorpBenchmarkNote}
       padding: const EdgeInsets.all(24),
       child: Column(
         children: [
-          const Icon(
-            Icons.error_outline,
-            color: Colors.redAccent,
-            size: 40,
-          ),
+          const Icon(Icons.error_outline, color: Colors.redAccent, size: 40),
           const SizedBox(height: 12),
           Text(
             _errorMessage ?? 'Unable to load report.',
@@ -226,6 +218,7 @@ ${_report.swCorpBenchmarkNote}
       ),
     );
   }
+
   // Screen title and refresh button.
   Widget _buildHeader() {
     return Row(
@@ -260,24 +253,15 @@ ${_report.swCorpBenchmarkNote}
           onPressed: _isGenerating
               ? null
               : () => _refreshReport(generateAI: true),
-          icon: Icon(
-            Icons.auto_awesome,
-            size: 14,
-          ),
+          icon: Icon(Icons.auto_awesome, size: 14),
           label: Text(
             _isGenerating ? 'Analyzing...' : 'Refresh AI Report',
-            style: const TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.bold,
-            ),
+            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold),
           ),
           style: ElevatedButton.styleFrom(
             backgroundColor: green,
             foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(
-              horizontal: 10,
-              vertical: 10,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),
@@ -344,19 +328,19 @@ ${_report.swCorpBenchmarkNote}
       },
     );
   }
+
   // Explain the source of the report calculations.
   Widget _buildDataNote() {
     return const Text(
-      'Results are calculated using system reservation, payment '
-          'and verified pickup records. Customer savings use '
-          'available original food prices.',
-      style: TextStyle(
-        fontSize: 11,
-        color: Colors.grey,
-        height: 1.4,
-      ),
+      'Results cover all available system records and are calculated '
+      'using reservation, payment and verified pickup data. '
+      'Customer savings use available original food prices. '
+      'The pickup rate includes non-cancelled reservations '
+      'that may still be awaiting collection.',
+      style: TextStyle(fontSize: 11, color: Colors.grey, height: 1.4),
     );
   }
+
   // SWCorp national benchmark context.
   Widget _buildBenchmarkCard() {
     return Container(
@@ -414,11 +398,7 @@ ${_report.swCorpBenchmarkNote}
         children: [
           Row(
             children: [
-              const Icon(
-                Icons.auto_awesome,
-                size: 15,
-                color: green,
-              ),
+              const Icon(Icons.auto_awesome, size: 15, color: green),
               const SizedBox(width: 7),
 
               // Display the correct summary title.
@@ -436,11 +416,8 @@ ${_report.swCorpBenchmarkNote}
 
               // Copy Report button.
               TextButton.icon(
-                onPressed: _copyReport,
-                icon: Icon(
-                  _copied ? Icons.check : Icons.copy,
-                  size: 13,
-                ),
+                onPressed: _isGenerating ? null : _copyReport,
+                icon: Icon(_copied ? Icons.check : Icons.copy, size: 13),
                 label: Text(
                   _copied ? 'Copied' : 'Copy Report',
                   style: const TextStyle(fontSize: 10),
@@ -467,9 +444,7 @@ ${_report.swCorpBenchmarkNote}
             decoration: BoxDecoration(
               color: const Color(0xFFF8FAFC),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: const Color(0xFFE2E8F0),
-              ),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
             ),
             child: Text(
               _executiveSummary,
@@ -490,9 +465,7 @@ ${_report.swCorpBenchmarkNote}
               decoration: BoxDecoration(
                 color: Colors.orange.shade50,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: Colors.orange.shade200,
-                ),
+                border: Border.all(color: Colors.orange.shade200),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -525,10 +498,7 @@ ${_report.swCorpBenchmarkNote}
             child: Text(
               'Generated on: ${_formatDate(_report.generatedAt)}',
               textAlign: TextAlign.right,
-              style: const TextStyle(
-                fontSize: 9,
-                color: Colors.grey,
-              ),
+              style: const TextStyle(fontSize: 9, color: Colors.grey),
             ),
           ),
         ],

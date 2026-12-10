@@ -104,6 +104,20 @@ Deno.serve(async (req) => {
       !Number.isInteger(missingOriginalPriceCount)
     ) {
       return respond({ error: "Invalid report metrics." }, 400);
+
+      // Verify that the pickup rate matches the supplied quantities.
+      const expectedPickupRate = eligibleReservedPortions === 0
+        ? 0
+        : (totalMealsRescued / eligibleReservedPortions) * 100;
+
+      if (
+        Math.abs(collectionRatePercent - expectedPickupRate) > 0.01
+      ) {
+        return respond(
+          { error: "Inconsistent pickup rate." },
+          400,
+        );
+      }
     }
 
     // 5. Prepare instructions for Gemini.
@@ -159,6 +173,10 @@ REPORT REQUIREMENTS:
 
 STRICT RULES:
 
+- Explain that the results support SDG 12.3 and SDG 2 objectives,
+  but do not prove that these goals have been achieved.
+- Do not claim that national food waste or hunger has decreased
+  because of SecondPlate.
 - Do not invent statistics, trends or additional records.
 - Do not change the provided numerical values.
 - Do not estimate carbon emissions, methane or food weight.

@@ -1,10 +1,9 @@
-
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../models/sustainability_report.dart';
 
 class SustainabilityReportService {
   final SupabaseClient _supabase = Supabase.instance.client;
-
 
   static const String swCorpBenchmarkNote =
       'SWCorp Malaysia reported that food waste made up about 36% '
@@ -17,10 +16,10 @@ class SustainabilityReportService {
 
   // 1. Retrieve all records using pagination.
   Future<List<Map<String, dynamic>>> _fetchRecords(
-      String table,
-      String columns,
-      String orderColumn,
-      ) async {
+    String table,
+    String columns,
+    String orderColumn,
+  ) async {
     const pageSize = 500;
     final records = <Map<String, dynamic>>[];
     int offset = 0;
@@ -56,7 +55,7 @@ class SustainabilityReportService {
     final results = await Future.wait([
       _fetchRecords(
         'food_listings',
-        'listing_id, price, original_price, donation',
+        'listing_id, original_price',
         'listing_id',
       ),
       _fetchRecords(
@@ -83,8 +82,7 @@ class SustainabilityReportService {
 
     // Match related database records.
     final listingMap = {
-      for (final listing in listings)
-        listing['listing_id'].toString(): listing,
+      for (final listing in listings) listing['listing_id'].toString(): listing,
     };
 
     final verifiedReservationIds = {
@@ -131,8 +129,7 @@ class SustainabilityReportService {
       rescuedPortions += quantity;
 
       // Retrieve successful payments for this reservation.
-      final relatedPayments =
-          paymentsByReservation[reservationId] ?? [];
+      final relatedPayments = paymentsByReservation[reservationId] ?? [];
 
       double paidAmount = 0;
       bool isPaid = false;
@@ -151,15 +148,13 @@ class SustainabilityReportService {
         continue;
       }
 
-      final reservationTotal =
-      (reservation['total_price'] as num?)?.toDouble();
+      final reservationTotal = (reservation['total_price'] as num?)?.toDouble();
 
       final isFree = reservationTotal == 0;
 
       if (!isFree && !isPaid) continue;
 
-      final originalPrice =
-      (listing['original_price'] as num?)?.toDouble();
+      final originalPrice = (listing['original_price'] as num?)?.toDouble();
 
       // Do not invent savings when original prices are missing.
       if (originalPrice == null || originalPrice <= 0) {
@@ -170,8 +165,9 @@ class SustainabilityReportService {
       final normalTotal = originalPrice * quantity;
       final actualPaid = isFree ? 0.0 : paidAmount;
 
-      customerSavings +=
-          (normalTotal - actualPaid).clamp(0.0, normalTotal).toDouble();
+      customerSavings += (normalTotal - actualPaid)
+          .clamp(0.0, normalTotal)
+          .toDouble();
     }
 
     // 4. Calculate verified pickup rate.
@@ -203,8 +199,7 @@ class SustainabilityReportService {
   }
 
   // Normalise database status values.
-  String _status(dynamic value) =>
-      value?.toString().trim().toLowerCase() ?? '';
+  String _status(dynamic value) => value?.toString().trim().toLowerCase() ?? '';
 
   // 6. Generate a data-driven summary (not a live AI API).
   String _generateExecutiveSummary({
@@ -216,11 +211,16 @@ class SustainabilityReportService {
     required int missingOriginalPriceCount,
   }) {
     if (rescuedPortions == 0) {
+      final pickupText = eligibleReservedPortions == 0
+          ? 'not available'
+          : '0.0%';
+
       return 'SecondPlate has not recorded any verified food collections yet. '
-          'Food redistribution and financial impact will be calculated once '
-          'customers successfully collect their reserved food. '
-          'The report will reflect the latest available system records '
-          'whenever it is refreshed.';
+          'Merchant revenue recovered is RM 0.00, while recorded customer '
+          'living cost relief is RM 0.00. '
+          'The verified pickup rate is $pickupText. '
+          'Food redistribution and financial impact will be updated '
+          'when verified customer pickups are recorded.';
     }
 
     final pickupText = eligibleReservedPortions == 0
