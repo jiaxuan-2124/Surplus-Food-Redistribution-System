@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../models/sustainability_report.dart';
 import '../services/sustainability_report_service.dart';
 import 'package:intl/intl.dart';
+import '../services/sustainability_ai_service.dart';
 
 class AdminSustainabilityReportScreen extends StatefulWidget {
   const AdminSustainabilityReportScreen({super.key});
@@ -14,14 +15,17 @@ class AdminSustainabilityReportScreen extends StatefulWidget {
 
 class _AdminSustainabilityReportScreenState
     extends State<AdminSustainabilityReportScreen> {
-  final SustainabilityReportService _reportService =
-  SustainabilityReportService();
+  final _reportService = SustainabilityReportService();
+  final _aiService = SustainabilityAIService();
 
   late SustainabilityReport _report;
 
   bool _isGenerating = false;
   bool _copied = false;
   bool _hasReport = false;
+  String _executiveSummary = ''; //Stores the summary displayed on the screen
+  bool _isAiGenerated = false; //Identifies whether Gemini generated the summary
+  String? _aiErrorMessage; //Stores a message when AI generation fails
 
   String? _errorMessage;
 
@@ -37,35 +41,70 @@ class _AdminSustainabilityReportScreenState
   }
 
   // Retrieve the latest database records and refresh the report.
-  Future<void> _refreshReport() async {
+  Future<void> _refreshReport({bool generateAI = false}) async {
     if (_isGenerating) return;
 
     setState(() {
       _isGenerating = true;
       _errorMessage = null;
+      _aiErrorMessage = null;
     });
 
     try {
-      final newReport = await _reportService.generateReport();
+      // 1. Retrieve and calculate the latest database records.
+      final report = await _reportService.generateReport();
 
+      // 2. Prepare the normal summary as a backup.
+      String summary = report.aiExecutiveSummary;
+      bool aiGenerated = false;
+      String? aiError;
+
+      // 3. Generate AI summary when requested.
+      if (generateAI) {
+        debugPrint('AI DEBUG: Starting Gemini AI generation.');
+
+        try {
+          summary = await _aiService
+              .generateSummary(report)
+              .timeout(const Duration(seconds: 40));
+
+          aiGenerated = true;
+
+          debugPrint('AI DEBUG: Gemini summary received successfully.');
+        } catch (e) {
+          aiError =
+          'AI summary is currently unavailable. '
+              'Showing the system-generated summary instead.';
+
+          debugPrint('AI DEBUG: Generation failed: $e');
+        }
+      } else {
+        debugPrint('AI DEBUG: Using system-generated summary.');
+      }
+      // 4. Check whether the screen is still active.
       if (!mounted) return;
 
+      // 5. Update the report displayed on the screen.
       setState(() {
-        _report = newReport;
+        _report = report;
+        _executiveSummary = summary;
+        _isAiGenerated = aiGenerated;
+        _aiErrorMessage = aiError;
         _hasReport = true;
+        _isGenerating = false;
       });
     } catch (e) {
       if (!mounted) return;
 
-      debugPrint('Sustainability Report Error: $e');
-
       setState(() {
-        _errorMessage = 'Unable to load the sustainability report. Please try again.';
+        _errorMessage =
+        'Unable to load the sustainability report. '
+            'Please try again.';
+
+        _isGenerating = false;
       });
-    } finally {
-      if (mounted) {
-        setState(() => _isGenerating = false);
-      }
+
+      debugPrint('Sustainability report failed: $e');
     }
   }
   // Format the report generation date.
@@ -78,6 +117,7 @@ class _AdminSustainabilityReportScreenState
     final reportText = '''
 SECONDPLATE SUSTAINABILITY & SDG REPORT
 Generated: ${_formatDate(_report.generatedAt)}
+Summary Source: ${_isAiGenerated ? 'Google Gemini AI' : 'SecondPlate System'}
 Aligned with: UN SDG 12.3 & UN SDG 2 (Zero Hunger)
 
 KEY PERFORMANCE METRICS:
@@ -91,8 +131,10 @@ DATA SOURCE:
 Results are calculated using SecondPlate system records.
 Customer savings are based on available original food prices.
 
-EXECUTIVE SUMMARY:
-${_report.aiExecutiveSummary}
+${_isAiGenerated
+        ? 'AI-GENERATED EXECUTIVE SUMMARY:'
+        : 'SYSTEM-GENERATED EXECUTIVE SUMMARY:'}
+$_executiveSummary
 
 SWCORP MALAYSIA BENCHMARK:
 ${_report.swCorpBenchmarkNote}
@@ -174,7 +216,9 @@ ${_report.swCorpBenchmarkNote}
           ),
           const SizedBox(height: 12),
           OutlinedButton.icon(
-            onPressed: _isGenerating ? null : _refreshReport,
+            onPressed: _isGenerating
+                ? null
+                : () => _refreshReport(generateAI: true),
             icon: const Icon(Icons.refresh),
             label: const Text('Retry'),
           ),
@@ -213,13 +257,15 @@ ${_report.swCorpBenchmarkNote}
         ),
         const SizedBox(width: 8),
         ElevatedButton.icon(
-          onPressed: _isGenerating ? null : _refreshReport,
+          onPressed: _isGenerating
+              ? null
+              : () => _refreshReport(generateAI: true),
           icon: Icon(
             Icons.auto_awesome,
             size: 14,
           ),
           label: Text(
-            _isGenerating ? 'Analyzing...' : 'Refresh Report',
+            _isGenerating ? 'Analyzing...' : 'Refresh AI Report',
             style: const TextStyle(
               fontSize: 10,
               fontWeight: FontWeight.bold,
@@ -374,15 +420,21 @@ ${_report.swCorpBenchmarkNote}
                 color: green,
               ),
               const SizedBox(width: 7),
-              const Expanded(
+
+              // Display the correct summary title.
+              Expanded(
                 child: Text(
-                  'Sustainability Executive Summary',
-                  style: TextStyle(
+                  _isAiGenerated
+                      ? 'AI-Generated Sustainability Executive Summary'
+                      : 'Sustainability Executive Summary',
+                  style: const TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
               ),
+
+              // Copy Report button.
               TextButton.icon(
                 onPressed: _copyReport,
                 icon: Icon(
@@ -405,17 +457,22 @@ ${_report.swCorpBenchmarkNote}
               ),
             ],
           ),
+
           const SizedBox(height: 12),
+
+          // Display the latest executive summary.
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(13),
             decoration: BoxDecoration(
               color: const Color(0xFFF8FAFC),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
+              border: Border.all(
+                color: const Color(0xFFE2E8F0),
+              ),
             ),
             child: Text(
-              _report.aiExecutiveSummary,
+              _executiveSummary,
               style: const TextStyle(
                 fontSize: 11,
                 color: Color(0xFF475569),
@@ -423,7 +480,46 @@ ${_report.swCorpBenchmarkNote}
               ),
             ),
           ),
+
+          // Display a warning only when AI generation fails.
+          if (_aiErrorMessage != null) ...[
+            const SizedBox(height: 12),
+
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.orange.shade50,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: Colors.orange.shade200,
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.info_outline,
+                    color: Colors.orange.shade800,
+                    size: 18,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _aiErrorMessage!,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.orange.shade900,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+
           const SizedBox(height: 10),
+
+          // Display the report generation date.
           Align(
             alignment: Alignment.centerRight,
             child: Text(
