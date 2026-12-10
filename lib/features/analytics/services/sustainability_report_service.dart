@@ -5,10 +5,6 @@ import '../models/sustainability_report.dart';
 class SustainabilityReportService {
   final SupabaseClient _supabase = Supabase.instance.client;
 
-  // Prototype environmental estimation factors.
-  static const double foodWeightPerPortionKg = 0.42;
-  static const double methanePerKgFood = 34 / 907;
-  static const double methaneGwp100 = 27.0;
 
   static const String swCorpBenchmarkNote =
       'SWCorp Malaysia reported that food waste made up about 36% '
@@ -112,7 +108,7 @@ class SustainabilityReportService {
     double customerSavings = 0;
     double merchantRevenue = 0;
 
-    // 3. Calculate environmental and financial impact.
+    // 3. Calculate food redistribution and financial impact.
     for (final reservation in reservations) {
       final status = _status(reservation['reservation_status']);
 
@@ -178,11 +174,7 @@ class SustainabilityReportService {
           (normalTotal - actualPaid).clamp(0.0, normalTotal).toDouble();
     }
 
-    // 4. Calculate environmental estimates.
-    final foodKgSaved = rescuedPortions * foodWeightPerPortionKg;
-    final methaneKg = foodKgSaved * methanePerKgFood;
-    final co2eKg = methaneKg * methaneGwp100;
-
+    // 4. Calculate verified pickup rate.
     final pickupRate = eligibleReservedPortions == 0
         ? 0.0
         : rescuedPortions / eligibleReservedPortions * 100;
@@ -190,7 +182,6 @@ class SustainabilityReportService {
     // 5. Generate the executive summary.
     final summary = _generateExecutiveSummary(
       rescuedPortions: rescuedPortions,
-      foodKgSaved: foodKgSaved,
       pickupRate: pickupRate,
       eligibleReservedPortions: eligibleReservedPortions,
       customerSavings: customerSavings,
@@ -200,9 +191,6 @@ class SustainabilityReportService {
 
     return SustainabilityReport(
       totalMealsRescued: rescuedPortions,
-      totalFoodKgSaved: foodKgSaved,
-      methaneAvoidedKg: methaneKg,
-      co2EquivalentAvoidedKg: co2eKg,
       customerSavingsRM: customerSavings,
       merchantRevenueRM: merchantRevenue,
       collectionRatePercent: pickupRate,
@@ -221,7 +209,6 @@ class SustainabilityReportService {
   // 6. Generate a data-driven summary (not a live AI API).
   String _generateExecutiveSummary({
     required int rescuedPortions,
-    required double foodKgSaved,
     required double pickupRate,
     required int eligibleReservedPortions,
     required double customerSavings,
@@ -230,7 +217,7 @@ class SustainabilityReportService {
   }) {
     if (rescuedPortions == 0) {
       return 'SecondPlate has not recorded any verified food collections yet. '
-          'Environmental and financial impact will be calculated once '
+          'Food redistribution and financial impact will be calculated once '
           'customers successfully collect their reserved food. '
           'The report will reflect the latest available system records '
           'whenever it is refreshed.';
@@ -245,14 +232,14 @@ class SustainabilityReportService {
         : '';
 
     return 'SecondPlate has successfully redistributed $rescuedPortions '
-        'portions of surplus food, potentially diverting an estimated '
-        '${foodKgSaved.toStringAsFixed(2)} kg from landfill. '
-        'The system recorded a verified pickup rate of $pickupText, '
-        'helping customers save an estimated RM '
-        '${customerSavings.toStringAsFixed(2)} while participating '
-        'merchants recovered RM ${merchantRevenue.toStringAsFixed(2)} '
-        'from collected paid orders. These results demonstrate '
-        'SecondPlate’s contribution to food waste reduction, '
-        'affordable food access and SME sustainability.$savingsNote';
+        'portions of surplus food through verified customer pickups. '
+        'Participating merchants recovered RM '
+        '${merchantRevenue.toStringAsFixed(2)} from collected paid orders, '
+        'while customers saved RM ${customerSavings.toStringAsFixed(2)} '
+        'compared with recorded original food prices. '
+        'The system recorded a verified pickup rate of $pickupText. '
+        'These results demonstrate SecondPlate’s contribution to '
+        'surplus food redistribution, affordable food access, '
+        'and merchant financial recovery.$savingsNote';
   }
 }

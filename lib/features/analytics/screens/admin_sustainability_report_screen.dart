@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/sustainability_report.dart';
 import '../services/sustainability_report_service.dart';
+import 'package:intl/intl.dart';
 
 class AdminSustainabilityReportScreen extends StatefulWidget {
   const AdminSustainabilityReportScreen({super.key});
@@ -67,24 +68,28 @@ class _AdminSustainabilityReportScreenState
       }
     }
   }
+  // Format the report generation date.
+  String _formatDate(DateTime date) {
+    return DateFormat('dd MMM yyyy, h:mm a').format(date.toLocal());
+  }
 
   // Copy the complete sustainability report.
   Future<void> _copyReport() async {
     final reportText = '''
-SECONDPLATE ENVIRONMENTAL & SUSTAINABILITY REPORT
-Generated: ${_report.generatedAt}
+SECONDPLATE SUSTAINABILITY & SDG REPORT
+Generated: ${_formatDate(_report.generatedAt)}
 Aligned with: UN SDG 12.3 & UN SDG 2 (Zero Hunger)
 
 KEY PERFORMANCE METRICS:
-- Total Meals Rescued: ${_report.totalMealsRescued} portions
-- Organic Food Diverted from Landfills: ${_report.totalFoodKgSaved.toStringAsFixed(2)} kg
-- Methane (CH4) Emissions Avoided: ${_report.methaneAvoidedKg.toStringAsFixed(2)} kg
-- CO2 Equivalent Avoided: ${_report.co2EquivalentAvoidedKg.toStringAsFixed(2)} kg
-- Customer Living Cost Savings: RM ${_report.customerSavingsRM.toStringAsFixed(2)}
+- Total Food Rescued: ${_report.totalMealsRescued} portions
 - Merchant Revenue Recovered: RM ${_report.merchantRevenueRM.toStringAsFixed(2)}
+- Customer Living Cost Relief: RM ${_report.customerSavingsRM.toStringAsFixed(2)}
 - Verified Pickup Rate: ${_report.eligibleReservedPortions == 0 ? 'N/A' : '${_report.collectionRatePercent.toStringAsFixed(1)}%'}
 - Orders Missing Original Price: ${_report.missingOriginalPriceCount}
-- Environmental figures are estimated using prototype conversion factors.
+
+DATA SOURCE:
+Results are calculated using SecondPlate system records.
+Customer savings are based on available original food prices.
 
 EXECUTIVE SUMMARY:
 ${_report.aiExecutiveSummary}
@@ -138,7 +143,7 @@ ${_report.swCorpBenchmarkNote}
               if (_hasReport && _errorMessage == null) ...[
                 _buildMetricCards(),
                 const SizedBox(height: 8),
-                _buildEstimationNote(),
+                _buildDataNote(),
                 const SizedBox(height: 16),
                 _buildBenchmarkCard(),
                 const SizedBox(height: 16),
@@ -196,7 +201,7 @@ ${_report.swCorpBenchmarkNote}
               ),
               const SizedBox(height: 5),
               const Text(
-                'System report measuring environmental and community food redistribution impact.',
+                'System report measuring food redistribution, financial and community impact.',
                 style: TextStyle(
                   fontSize: 11,
                   color: Colors.blueGrey,
@@ -214,7 +219,7 @@ ${_report.swCorpBenchmarkNote}
             size: 14,
           ),
           label: Text(
-            _isGenerating ? 'Analyzing...' : 'Refresh AI Report',
+            _isGenerating ? 'Analyzing...' : 'Refresh Report',
             style: const TextStyle(
               fontSize: 10,
               fontWeight: FontWeight.bold,
@@ -236,7 +241,7 @@ ${_report.swCorpBenchmarkNote}
     );
   }
 
-  // Four environmental, social and operational impact cards.
+  // Four food redistribution, financial and performance cards.
   Widget _buildMetricCards() {
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -249,9 +254,9 @@ ${_report.swCorpBenchmarkNote}
             SizedBox(
               width: cardWidth,
               child: _MetricCard(
-                value: '${_report.totalFoodKgSaved.toStringAsFixed(1)} kg',
-                label: 'Food Diverted from Landfill',
-                icon: Icons.eco_outlined,
+                value: '${_report.totalMealsRescued} portions',
+                label: 'Total Food Rescued',
+                icon: Icons.restaurant_outlined,
                 iconColor: green,
                 iconBackground: const Color(0xFFECFDF5),
               ),
@@ -259,9 +264,9 @@ ${_report.swCorpBenchmarkNote}
             SizedBox(
               width: cardWidth,
               child: _MetricCard(
-                value: '${_report.methaneAvoidedKg.toStringAsFixed(2)} kg',
-                label: 'Methane (CH4) Averted',
-                icon: Icons.public,
+                value: 'RM ${_report.merchantRevenueRM.toStringAsFixed(2)}',
+                label: 'Merchant Revenue Recovered',
+                icon: Icons.storefront_outlined,
                 iconColor: const Color(0xFF0D9488),
                 iconBackground: const Color(0xFFF0FDFA),
               ),
@@ -293,11 +298,12 @@ ${_report.swCorpBenchmarkNote}
       },
     );
   }
-  // Explain that environmental figures are estimates.
-  Widget _buildEstimationNote() {
+  // Explain the source of the report calculations.
+  Widget _buildDataNote() {
     return const Text(
-      'Environmental figures are estimates based on '
-          'verified food collections and conversion factors.',
+      'Results are calculated using system reservation, payment '
+          'and verified pickup records. Customer savings use '
+          'available original food prices.',
       style: TextStyle(
         fontSize: 11,
         color: Colors.grey,
@@ -370,7 +376,7 @@ ${_report.swCorpBenchmarkNote}
               const SizedBox(width: 7),
               const Expanded(
                 child: Text(
-                  'AI-Generated Environmental Executive Summary',
+                  'Sustainability Executive Summary',
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
@@ -421,8 +427,7 @@ ${_report.swCorpBenchmarkNote}
           Align(
             alignment: Alignment.centerRight,
             child: Text(
-              'Generated for BITU 3923 Workshop 2 Evaluation · '
-                  'Date: ${_report.generatedAt.toLocal()}',
+              'Generated on: ${_formatDate(_report.generatedAt)}',
               textAlign: TextAlign.right,
               style: const TextStyle(
                 fontSize: 9,

@@ -1,9 +1,6 @@
 class SustainabilityReport {
-  // Environmental impact
+  // Food redistribution impact
   final int totalMealsRescued;
-  final double totalFoodKgSaved;
-  final double methaneAvoidedKg;
-  final double co2EquivalentAvoidedKg;
 
   // Social and financial impact
   final double customerSavingsRM;
@@ -21,9 +18,6 @@ class SustainabilityReport {
 
   const SustainabilityReport({
     this.totalMealsRescued = 0,
-    this.totalFoodKgSaved = 0,
-    this.methaneAvoidedKg = 0,
-    this.co2EquivalentAvoidedKg = 0,
     this.customerSavingsRM = 0,
     this.merchantRevenueRM = 0,
     this.collectionRatePercent = 0,
