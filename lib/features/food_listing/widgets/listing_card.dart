@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/food_listing.dart';
 import 'status_chip.dart';
 
-/// Customer listing card (matches the "CustHome" Figma frame).
+/// Customer listing card
 /// Tap the card to open the details sheet, where the customer can reserve.
 class ListingCard extends StatelessWidget {
   final FoodListing listing;
@@ -22,7 +22,7 @@ class ListingCard extends StatelessWidget {
     return Image.network(
       url,
       fit: BoxFit.cover,
-      cacheWidth: 252, // decode small: the thumbnail is only 84 logical px
+      cacheWidth: 252,
       loadingBuilder: (context, child, progress) => progress == null
           ? child
           : const Center(
@@ -78,6 +78,30 @@ class ListingCard extends StatelessWidget {
                           const SizedBox(width: 6),
                           StatusChip(l.status),
                         ],
+                        if (l.halal) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFDFF3E4),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.verified_outlined,
+                                    size: 11, color: Color(0xFF1B5E3B)),
+                                SizedBox(width: 2),
+                                Text('Halal',
+                                    style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w600,
+                                        color: Color(0xFF1B5E3B))),
+                              ],
+                            ),
+                          ),
+                        ],
                       ]),
                       const SizedBox(height: 2),
                       Text(l.foodName,
@@ -85,13 +109,19 @@ class ListingCard extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                               fontWeight: FontWeight.w800, fontSize: 16, height: 1.2)),
-                      if (l.description != null && l.description!.isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Text(l.description!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 10, color: Colors.black45)),
-                      ],
+                      const SizedBox(height: 4),
+                      Row(children: [
+                        const Icon(Icons.location_on_outlined,
+                            size: 12, color: Colors.black54),
+                        const SizedBox(width: 2),
+                        Flexible(
+                          child: Text(Campus.shortLabel(l.campus),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  fontSize: 10, color: Colors.black54)),
+                        ),
+                      ]),
                       const SizedBox(height: 6),
                       const Divider(height: 1, color: Color(0xFFE5E7EB)),
                       const SizedBox(height: 6),

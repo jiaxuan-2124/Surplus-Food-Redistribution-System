@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/food_listing.dart';
 import '../services/listing_service.dart';
+import '../services/campus_preference_service.dart';
 import '../widgets/listing_card.dart';
 
 class CustomerHomeScreen extends StatefulWidget {
@@ -25,6 +26,28 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
 
   String _query = '';
   String _category = 'All';
+<<<<<<< Updated upstream
+=======
+  bool _donationOnly = false; // ADDED: Donation filter
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    CampusPreferenceService.start();
+    // Re-check every 30 s so food disappears when its pickup time ends.
+    _tick = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    CampusPreferenceService.stop();
+    super.dispose();
+  }
+>>>>>>> Stashed changes
 
   // ---------- actions ----------
   Future<void> _reserve(FoodListing l) async {
@@ -128,6 +151,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+<<<<<<< Updated upstream
       builder: (sheetContext) => SingleChildScrollView(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
@@ -171,6 +195,141 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                   Text('-${l.discountPercent}%',
                       style: const TextStyle(
                           fontWeight: FontWeight.w700, color: Color(0xFFD97706))),
+=======
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheet) {
+          final total = l.isFree
+              ? 'FREE'
+              : 'RM${(l.price * qty).toStringAsFixed(2)}';
+
+          return SingleChildScrollView(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _sheetImage(l),
+                  Text(l.category,
+                      style:
+                      const TextStyle(fontSize: 12, color: Colors.black54)),
+                  const SizedBox(height: 4),
+                  Text(l.foodName,
+                      style: const TextStyle(
+                          fontSize: 20, fontWeight: FontWeight.w800)),
+                  if (l.description != null && l.description!.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(l.description!,
+                        style: const TextStyle(color: Colors.black54)),
+                  ],
+                  const SizedBox(height: 14),
+                  Row(children: [
+                    const Icon(Icons.schedule,
+                        size: 18, color: Color(0xFFD97706)),
+                    const SizedBox(width: 6),
+                    Text('Pickup: ${l.pickupLabel}'),
+                  ]),
+                  const SizedBox(height: 6),
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Icon(Icons.apartment_outlined,
+                        size: 18, color: _green),
+                    const SizedBox(width: 6),
+                    Expanded(
+                        child: Text(
+                            'Primary Campus Hub: ${Campus.label(l.campus)}')),
+                  ]),
+                  if (l.pickupLocation != null &&
+                      l.pickupLocation!.trim().isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Icon(Icons.location_on_outlined,
+                          size: 18, color: _green),
+                      const SizedBox(width: 6),
+                      Expanded(
+                          child:
+                          Text('Pick up at: ${l.pickupLocation!.trim()}')),
+                    ]),
+                  ],
+                  if (l.halal) ...[
+                    const SizedBox(height: 6),
+                    const Row(children: [
+                      Icon(Icons.verified_outlined, size: 18, color: _green),
+                      SizedBox(width: 6),
+                      Text('This food is halal certified',
+                          style: TextStyle(
+                              fontWeight: FontWeight.w600, color: _green)),
+                    ]),
+                  ],
+                  const SizedBox(height: 6),
+                  Row(children: [
+                    const Icon(Icons.inventory_2_outlined,
+                        size: 18, color: Colors.black54),
+                    const SizedBox(width: 6),
+                    Text('${l.quantityAvailable} portions left'),
+                  ]),
+                  const SizedBox(height: 14),
+                  Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    Text(l.priceLabel,
+                        style: const TextStyle(
+                            fontSize: 24, fontWeight: FontWeight.w800)),
+                    if (l.hasDiscount) ...[
+                      const SizedBox(width: 8),
+                      Text(l.originalPriceLabel,
+                          style: const TextStyle(
+                              color: Colors.black45,
+                              decoration: TextDecoration.lineThrough)),
+                      const SizedBox(width: 8),
+                      Text('-${l.discountPercent}%',
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFFD97706))),
+                    ],
+                    const Text('  per portion',
+                        style: TextStyle(fontSize: 12, color: Colors.black45)),
+                  ]),
+                  const SizedBox(height: 12),
+
+                  // ADDED: quantity picker + total
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Portions',
+                          style: TextStyle(fontWeight: FontWeight.w600)),
+                      QuantityPicker(
+                        value: qty,
+                        max: maxQty,
+                        onChanged: (v) => setSheet(() => qty = v),
+                      ),
+                    ],
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Total',
+                          style: TextStyle(fontWeight: FontWeight.w600)),
+                      Text(total,
+                          style: const TextStyle(
+                              fontSize: 18, fontWeight: FontWeight.w800)),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(backgroundColor: _green),
+                      onPressed: maxQty < 1
+                          ? null
+                          : () {
+                        Navigator.pop(sheetContext);
+                        _reserve(l, qty);
+                      },
+                      child: Text(maxQty < 1
+                          ? 'Sold out'
+                          : 'Reserve $qty portion${qty == 1 ? '' : 's'}'),
+                    ),
+                  ),
+>>>>>>> Stashed changes
                 ],
               ]),
               const SizedBox(height: 16),
@@ -193,6 +352,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     );
   }
 
+<<<<<<< Updated upstream
   List<FoodListing> _filter(List<FoodListing> all) => all.where((l) {
     final q = _query.toLowerCase();
     final matchSearch = q.isEmpty ||
@@ -201,9 +361,27 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     final matchCat = _category == 'All' || l.category == _category;
     return matchSearch && matchCat;
   }).toList();
+=======
+  List<FoodListing> _filter(List<FoodListing> all, String campus) {
+    final filtered = all.where((l) {
+      if (l.isExpired) return false;
+      final q = _query.toLowerCase();
+      final matchSearch = q.isEmpty ||
+          l.foodName.toLowerCase().contains(q) ||
+          l.category.toLowerCase().contains(q);
+      final matchCat = _category == 'All' || l.category == _category;
+      final matchFree = !_donationOnly || l.isFree;
+      return matchSearch && matchCat && matchFree;
+    }).toList();
+    return [
+      ...filtered.where((l) => l.campus == campus),
+      ...filtered.where((l) => l.campus != campus),
+    ];
+  }
+>>>>>>> Stashed changes
 
   // ---------- UI pieces ----------
-  Widget _banner(int count) => Container(
+  Widget _banner(int count, String campus) => Container(
     padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
         color: _green, borderRadius: BorderRadius.circular(16)),
@@ -213,9 +391,9 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Icon(Icons.location_on_outlined, color: _mint, size: 20),
           const SizedBox(width: 6),
-          const Expanded(
-            child: Text('UTeM Kampus Induk,\nDurian Tunggal',
-                style: TextStyle(
+          Expanded(
+            child: Text(Campus.label(campus).replaceFirst(', ', ',\n'),
+                style: const TextStyle(
                     color: _mint,
                     fontWeight: FontWeight.w700,
                     fontSize: 15,
@@ -288,11 +466,34 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     );
   }
 
+<<<<<<< Updated upstream
+=======
+  // "Donation only" switch, shown on the right of the list heading
+  Widget _donationSwitch() => Row(mainAxisSize: MainAxisSize.min, children: [
+    const Icon(Icons.volunteer_activism_outlined,
+        size: 16, color: _green),
+    const SizedBox(width: 4),
+    const Text('Donation only',
+        style: TextStyle(fontSize: 12, color: Colors.black87)),
+    Transform.scale(
+      scale: 0.75,
+      child: Switch(
+        value: _donationOnly,
+        onChanged: (v) => setState(() => _donationOnly = v),
+        activeTrackColor: _green,
+        thumbColor: const WidgetStatePropertyAll(Colors.white),
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+    ),
+  ]);
+
+>>>>>>> Stashed changes
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
+<<<<<<< Updated upstream
         child: StreamBuilder<List<FoodListing>>(
           stream: _stream,
           builder: (context, snap) {
@@ -316,16 +517,54 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                       padding: EdgeInsets.only(top: 40),
                       child: Center(child: CircularProgressIndicator()))
                 else if (items.isEmpty)
+=======
+        child: ValueListenableBuilder<String>(
+          valueListenable: CampusPreferenceService.notifier,
+          builder: (context, campus, _) => StreamBuilder<List<FoodListing>>(
+            stream: _stream,
+            builder: (context, snap) {
+              final items =
+              snap.hasData ? _filter(snap.data!, campus) : <FoodListing>[];
+              final nearCount = snap.data
+                  ?.where((l) => !l.isExpired && l.campus == campus)
+                  .length ??
+                  0;
+              return ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  _banner(nearCount, campus),
+                  const SizedBox(height: 12),
+                  _searchBar(),
+                  const SizedBox(height: 10),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(children: _categories.map(_chip).toList()),
+                  ),
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: _donationSwitch(),
+                  ),
+                  const SizedBox(height: 6),
+                  if (snap.hasError)
+                    Center(child: Text('Error: ${snap.error}'))
+                  else if (!snap.hasData)
+>>>>>>> Stashed changes
                     const Padding(
                         padding: EdgeInsets.only(top: 40),
-                        child: Center(
-                            child: Text('No surplus food available right now.')))
-                  else
-                    ...items.map((l) =>
-                        ListingCard(listing: l, onTap: () => _openDetails(l))),
-              ],
-            );
-          },
+                        child: Center(child: CircularProgressIndicator()))
+                  else if (items.isEmpty)
+                      const Padding(
+                          padding: EdgeInsets.only(top: 40),
+                          child: Center(
+                              child: Text('No surplus food available right now.')))
+                    else
+                      ...items.map((l) =>
+                          ListingCard(listing: l, onTap: () => _openDetails(l))),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
