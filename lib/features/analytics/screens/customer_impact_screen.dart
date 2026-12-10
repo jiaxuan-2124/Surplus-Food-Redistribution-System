@@ -194,11 +194,11 @@ class _CustomerImpactScreenState extends State<CustomerImpactScreen> {
 
                     Expanded(
                       child: _ImpactCard(
-                        icon: Icons.workspace_premium_outlined,
+                        icon: Icons.account_balance_wallet_outlined,
                         iconColor: const Color(0xFF0D9488),
                         iconBackground: const Color(0xFFF0FDFA),
-                        value: '${summary.co2AvoidedKg.toStringAsFixed(1)} kg',
-                        label: 'CO2e Averted',
+                        value: 'RM ${summary.totalSpent.toStringAsFixed(2)}',
+                        label: 'Total Spent',
                       ),
                     ),
                   ],
@@ -206,8 +206,8 @@ class _CustomerImpactScreenState extends State<CustomerImpactScreen> {
 
                 const SizedBox(height: 8),
                 const Text(
-                  'Environmental impact is estimated based on '
-                  'the number of food portions rescued.',
+                  'Impact and spending are based on successfully '
+                  'collected food reservations.',
                   style: TextStyle(
                     fontSize: 10,
                     color: Color(0xFF64748B),
@@ -335,11 +335,11 @@ class _CustomerImpactScreenState extends State<CustomerImpactScreen> {
           const SizedBox(height: 8),
 
           const Text(
-            'In Malaysia, 17,000 tonnes of food are discarded daily, '
-            'with over 4,000 tonnes still clean and edible (SWCorp Malaysia). '
-            'When food rots in dumps, it generates dangerous methane gas. '
-            'Every meal you rescue near UTeM directly prevents organic '
-            'landfill waste.',
+            'Every food portion you collect gives surplus food a second '
+            'chance instead of letting it go to waste. By rescuing affordable '
+            'or free food through SecondPlate, you can reduce your daily '
+            'food expenses, support local merchants, and contribute to '
+            'UN SDG 12: Responsible Consumption and Production.',
             style: TextStyle(
               fontSize: 11,
               height: 1.6,

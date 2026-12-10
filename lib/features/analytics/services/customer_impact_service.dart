@@ -5,9 +5,6 @@ import '../models/customer_impact_data.dart';
 class CustomerImpactService {
   final SupabaseClient _supabase = Supabase.instance.client;
 
-  static const double foodWeightPerMeal = 0.42;
-  static const double co2PerKg = 1.85;
-
   Future<CustomerImpactData> getCustomerImpact() async {
     final user = _supabase.auth.currentUser;
 
@@ -162,21 +159,21 @@ class CustomerImpactService {
     // 8. Calculate actual customer impact.
     int mealsRescued = 0;
     double moneySaved = 0.0;
+    double totalSpent = 0.0;
 
     for (final transaction in transactions) {
       if (transaction.isCollected) {
         mealsRescued += transaction.quantity;
         moneySaved += transaction.moneySaved;
+        totalSpent += transaction.totalSpent;
       }
     }
 
-    final co2AvoidedKg = mealsRescued * foodWeightPerMeal * co2PerKg;
-
-    // 9. Return the complete customer report.
+    // 9.  Return the complete customer report.
     return CustomerImpactData(
       mealsRescued: mealsRescued,
       moneySaved: moneySaved,
-      co2AvoidedKg: co2AvoidedKg,
+      totalSpent: totalSpent,
       transactions: transactions,
     );
   }

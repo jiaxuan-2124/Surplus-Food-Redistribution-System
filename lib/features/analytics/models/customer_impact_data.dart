@@ -1,13 +1,13 @@
 class CustomerImpactData {
   final int mealsRescued;
   final double moneySaved;
-  final double co2AvoidedKg;
+  final double totalSpent;
   final List<CustomerImpactTransaction> transactions;
 
   const CustomerImpactData({
     required this.mealsRescued,
     required this.moneySaved,
-    required this.co2AvoidedKg,
+    required this.totalSpent,
     required this.transactions,
   });
 
@@ -17,7 +17,7 @@ class CustomerImpactData {
     return const CustomerImpactData(
       mealsRescued: 0,
       moneySaved: 0.0,
-      co2AvoidedKg: 0.0,
+      totalSpent: 0.0,
       transactions: [],
     );
   }
@@ -57,6 +57,18 @@ class CustomerImpactTransaction {
       verificationStatus.toLowerCase() == 'verified';
 
   bool get isFree => totalPrice == 0;
+
+  double get totalSpent {
+    if (!isCollected || isFree) {
+      return 0.0;
+    }
+
+    if (paymentStatus.toLowerCase() != 'paid' || paymentAmount == null) {
+      return 0.0;
+    }
+
+    return paymentAmount!;
+  }
 
   double get moneySaved {
     if (!isCollected || originalPrice == null) {
