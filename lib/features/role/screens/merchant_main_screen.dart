@@ -18,11 +18,13 @@ class MerchantMainScreen extends StatefulWidget {
 class _MerchantMainScreenState extends State<MerchantMainScreen> {
   late int _index = widget.initialIndex;
 
-  static const List<Widget> _tabs = [
-    MerchantDashboardScreen(),
-    MerchantQrScanScreen(),
-    MerchantAnalyticsScreen(),
-    MerchantProfileScreen(),
+  List<Widget> get _tabs => [
+    const MerchantDashboardScreen(),
+    const MerchantQrScanScreen(),
+    MerchantAnalyticsScreen(
+      isActive: _index == 2,
+    ),
+    const MerchantProfileScreen(),
   ];
 
   @override

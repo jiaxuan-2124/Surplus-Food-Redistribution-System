@@ -182,11 +182,16 @@ class MerchantAnalyticsData {
   final List<MerchantReservation> reservations;
   final List<MerchantPayment> payments;
   final List<MerchantPickupVerification> verifications;
+  // Selected reporting period.
+  final DateTime? startDate;
+  final DateTime? endDate;
 
   // Store listing creation dates separately.
   final Map<String, DateTime> listingCreatedDates;
 
   const MerchantAnalyticsData({
+    this.startDate,
+    this.endDate,
     required this.listings,
     required this.reservations,
     this.payments = const [],
@@ -195,7 +200,10 @@ class MerchantAnalyticsData {
   });
 
   const MerchantAnalyticsData.empty()
-      : listings = const [],
+      :
+        startDate = null,
+        endDate = null,
+        listings = const [],
         reservations = const [],
         payments = const [],
         verifications = const [],
@@ -229,6 +237,65 @@ class MerchantAnalyticsData {
 
     return null;
   }
+  // Check whether a date belongs to the selected period.
+  bool isWithinPeriod(DateTime? date) {
+    // All Time filter.
+    if (startDate == null && endDate == null) {
+      return true;
+    }
+
+    // Missing date.
+    if (date == null) {
+      return false;
+    }
+
+    final localDate = date.toLocal();
+
+    if (startDate != null &&
+        localDate.isBefore(startDate!.toLocal())) {
+      return false;
+    }
+
+    if (endDate != null &&
+        localDate.isAfter(endDate!.toLocal())) {
+      return false;
+    }
+
+    return true;
+  }
+  List<FoodListing> get periodListings {
+    return listings.where((listing) {
+      return isWithinPeriod(
+        getListingCreatedAt(listing.listingId),
+      );
+    }).toList();
+  }
+  List<MerchantReservation> get periodReservations {
+    return reservations.where((reservation) {
+      return isWithinPeriod(reservation.reservedAt);
+    }).toList();
+  }
+  List<MerchantPayment> get periodPayments {
+    return payments.where((payment) {
+      return isWithinPeriod(payment.paidAt);
+    }).toList();
+  }
+  List<MerchantReservation> get periodCollections {
+    final verifiedReservationIds = verifications
+        .where((verification) {
+      return verification.isVerified &&
+          isWithinPeriod(verification.verifiedAt);
+    })
+        .map((verification) => verification.reservationId)
+        .toSet();
+
+    return reservations.where((reservation) {
+      return reservation.isCompleted &&
+          verifiedReservationIds.contains(
+            reservation.reservationId,
+          );
+    }).toList();
+  }
 }
 
 // Food Performance by Category.
@@ -237,13 +304,24 @@ class CategoryAnalytics {
   final int listingCount;
   final int collectedPortions;
   final int expiredPortions;
+  final int activePendingPortions;
 
   const CategoryAnalytics({
     required this.category,
     required this.listingCount,
     required this.collectedPortions,
     required this.expiredPortions,
+    this.activePendingPortions = 0,
   });
+  int get totalListedPortions =>
+      collectedPortions +
+          expiredPortions +
+          activePendingPortions;
+
+  double get collectionRate =>
+      totalListedPortions == 0
+          ? 0.0
+          : collectedPortions / totalListedPortions * 100;
 }
 
 // User Demand Pattern by pickup time.

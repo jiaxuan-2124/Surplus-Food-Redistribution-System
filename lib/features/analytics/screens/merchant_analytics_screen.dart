@@ -10,7 +10,12 @@ import 'package:file_saver/file_saver.dart';
 
 // Screen and State
 class MerchantAnalyticsScreen extends StatefulWidget {
-  const MerchantAnalyticsScreen({super.key});
+  final bool isActive;
+
+  const MerchantAnalyticsScreen({
+    super.key,
+    this.isActive = false,
+  });
 
   @override
   State<MerchantAnalyticsScreen> createState() =>
@@ -59,12 +64,9 @@ class _MerchantAnalyticsScreenState
 
   final List<String> _categories = [
     'All Food Categories',
-    'Bakery & Pastry',
     'Cooked Meals & Rice',
-    'Bento & Bowls',
-    'Drinks & Desserts',
+    'Bakery & Pastry',
     'Snacks & Bites',
-    'Groceries & Produce',
   ];
 
   // SecondPlate UI colors.
@@ -89,6 +91,17 @@ class _MerchantAnalyticsScreenState
 
     _loadAnalytics();
   }
+  @override
+  void didUpdateWidget(
+      covariant MerchantAnalyticsScreen oldWidget,
+      ) {
+    super.didUpdateWidget(oldWidget);
+
+    // Refresh when the merchant returns to Insight.
+    if (widget.isActive && !oldWidget.isActive) {
+      _refreshAnalytics();
+    }
+  }
 
   void _onTabChanged() {
     if (mounted) {
@@ -111,6 +124,8 @@ class _MerchantAnalyticsScreenState
 
   // Refresh actual Supabase data.
   Future<void> _refreshAnalytics() async {
+    if (!mounted) return;
+
     setState(() {
       _loadAnalytics();
     });
@@ -255,43 +270,41 @@ class _MerchantAnalyticsScreenState
   }
   // Generate a recommendation based on expired food.
   String _buildReportRecommendation() {
-    final expiredByCategory = <String, int>{};
-
-    for (final listing in _filteredData.listings) {
-      if (listing.status == ListingStatus.deleted) {
-        continue;
-      }
-
-      if (_analyticsService.isListingExpired(listing)) {
-        expiredByCategory[listing.category] =
-            (expiredByCategory[listing.category] ?? 0) +
-                listing.quantityAvailable;
-      }
-    }
-
-    final categories = expiredByCategory.entries
-        .where((entry) => entry.value > 0)
+    final categories = _categoryBreakdown
+        .where((category) => category.expiredPortions > 0)
         .toList();
 
-    if (_filteredData.listings.isEmpty) {
+    if (_categoryBreakdown.isEmpty) {
       return 'No food performance records are available '
           'for the selected period.';
     }
 
     if (categories.isEmpty) {
-      return 'No remaining expired portions were recorded. '
-          'Continue monitoring your food collection patterns.';
+      return 'No remaining expired portions were recorded '
+          'for the selected period. Continue monitoring '
+          'your food collection patterns.';
     }
 
-    categories.sort(
-          (a, b) => b.value.compareTo(a.value),
-    );
+    final highestExpired = categories
+        .map((category) => category.expiredPortions)
+        .reduce((a, b) => a > b ? a : b);
 
-    final highestExpired = categories.first;
+    final highestCategories = categories
+        .where((category) =>
+    category.expiredPortions == highestExpired)
+        .map((category) => category.category)
+        .toList();
 
-    return '${highestExpired.key} recorded '
-        '${highestExpired.value} expired portions. '
-        'Consider increasing clearance discounts to 65–70% '
+    highestCategories.sort();
+
+    final categoryNames = highestCategories.join(' and ');
+
+    final expiryMessage = highestCategories.length == 1
+        ? '$categoryNames recorded $highestExpired expired portions.'
+        : '$categoryNames each recorded $highestExpired expired portions.';
+
+    return '$expiryMessage '
+        'Consider increasing clearance discounts to 65-70% '
         'or switching final unsold units to RM0.00 Food Aid '
         '45 minutes before closing.';
   }
@@ -341,25 +354,52 @@ class _MerchantAnalyticsScreenState
   }
   // Sales & Payments tab
   Widget _buildTransactionsTab() {
-    final reservations = _filteredData.reservations;
+
+    final periodReservationIds = _filteredData.periodReservations
+        .map((reservation) => reservation.reservationId)
+        .toSet();
+
+    final periodPaymentIds = _filteredData.periodPayments
+        .map((payment) => payment.reservationId)
+        .toSet();
+
+    final reservations = _filteredData.reservations.where((reservation) {
+      return periodReservationIds.contains(reservation.reservationId) ||
+          periodPaymentIds.contains(reservation.reservationId);
+    }).toList();
 
     final filteredReservations = reservations.where((reservation) {
-      final listing = _findListing(reservation.listingId);
+      final payment = _filteredData.getPayment(
+        reservation.reservationId,
+      );
 
-      final isFree = listing != null &&
-          (listing.donation || listing.price <= 0);
+      final isFree = reservation.totalPrice == 0 &&
+          (reservation.isConfirmed || reservation.isCompleted);
 
-      if (_selectedPayment == 'All') {
-        return true;
+      switch (_selectedPayment) {
+        case 'Paid':
+          return payment?.isPaid == true &&
+              periodPaymentIds.contains(reservation.reservationId);
+
+        case 'Free':
+          return isFree &&
+              periodReservationIds.contains(reservation.reservationId);
+
+        case 'Refunded':
+          return payment?.isRefunded == true &&
+              periodPaymentIds.contains(reservation.reservationId);
+
+        default:
+          return true;
       }
-
-      if (_selectedPayment == 'Free') {
-        return isFree;
-      }
-
-      // Paid and Refunded require actual payment records.
-      return false;
     }).toList();
+
+    filteredReservations.sort((a, b) {
+      return _getTransactionDate(b, _filteredData)
+          .compareTo(
+        _getTransactionDate(a, _filteredData),
+      );
+    });
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -434,10 +474,10 @@ class _MerchantAnalyticsScreenState
             child: Padding(
               padding: const EdgeInsets.all(25),
               child: Text(
-                _selectedPayment == 'Paid' ||
-                    _selectedPayment == 'Refunded'
-                    ? 'Payment records are not available yet.'
-                    : 'No transactions found.',
+                'No ${_selectedPayment == 'All'
+                    ? ''
+                    : '${_selectedPayment.toLowerCase()} '}'
+                    'transactions found for the selected period.',
               ),
             ),
           ),
@@ -454,18 +494,37 @@ class _MerchantAnalyticsScreenState
       ],
     );
   }
+
+  DateTime _getTransactionDate(
+      MerchantReservation reservation,
+      MerchantAnalyticsData data,
+      ) {
+    final payment = data.getPayment(
+      reservation.reservationId,
+    );
+
+    if (payment?.paidAt != null &&
+        data.isWithinPeriod(payment!.paidAt)) {
+      return payment.paidAt!;
+    }
+
+    return reservation.reservedAt ??
+        DateTime.fromMillisecondsSinceEpoch(0);
+  }
+
   // Listed & Expired tab
   Widget _buildInventoryTab() {
-    final listings = _filteredData.listings
-        .where((listing) => listing.status != ListingStatus.deleted)
-        .toList();
+    final listings = _analyticsService.getInventoryListings(
+      _filteredData,
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _sectionTitle(
           'Food Listings',
-          subtitle: '${listings.length} food batches found.',
+          subtitle: '${listings.length} relevant food batches. '
+              'Showing lifetime quantities.',
         ),
 
         const SizedBox(height: 12),
@@ -490,29 +549,8 @@ class _MerchantAnalyticsScreenState
   }
   // Payment Channel Summary
   Widget _buildRealPaymentMethods() {
-    final reservations = _filteredData.reservations;
-
-    int freeClaims = 0;
-
-    for (final reservation in reservations) {
-      final status = reservation.status.toLowerCase();
-
-      // Exclude cancelled reservations.
-      if (status == 'cancelled') {
-        continue;
-      }
-
-      final listing = _findListing(
-        reservation.listingId,
-      );
-
-      final isFree = listing != null &&
-          (listing.donation || listing.price <= 0);
-
-      if (isFree) {
-        freeClaims++;
-      }
-    }
+    final financial = _financialSummary;
+    final channels = _paymentChannels;
 
     return Container(
       padding: const EdgeInsets.all(15),
@@ -520,34 +558,84 @@ class _MerchantAnalyticsScreenState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-
-          const Text(
-            'Total Paid Transactions: Not available',
-            style: TextStyle(
+          Text(
+            'Total Paid Transactions: ${financial.paidTransactions}',
+            style: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.bold,
               color: textColor,
             ),
           ),
 
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
 
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 12),
-            child: Center(
-              child: Text(
-                'Payment records are not available yet.',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: secondaryText,
-                ),
+          ...channels.map((channel) {
+            IconData icon;
+
+            switch (channel.channel) {
+              case 'FPX Online Banking':
+                icon = Icons.account_balance_outlined;
+                break;
+
+              case 'Debit / Credit Card':
+                icon = Icons.credit_card_outlined;
+                break;
+
+              case 'e-Wallet':
+                icon = Icons.account_balance_wallet_outlined;
+                break;
+
+              default:
+                icon = Icons.payments_outlined;
+            }
+
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(
+                children: [
+                  Icon(
+                    icon,
+                    color: primaryGreen,
+                    size: 18,
+                  ),
+
+                  const SizedBox(width: 10),
+
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          channel.channel,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        Text(
+                          '${channel.paidTransactions} paid'
+                              ' · ${channel.refundedTransactions} refunded',
+                          style: const TextStyle(
+                            fontSize: 10,
+                            color: secondaryText,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  Text(
+                    'RM ${channel.netAmount.toStringAsFixed(2)}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: textColor,
+                    ),
+                  ),
+                ],
               ),
-            ),
-          ),
+            );
+          }),
 
           const Divider(),
 
-          // Free claims
           Row(
             children: [
               const Icon(
@@ -566,13 +654,32 @@ class _MerchantAnalyticsScreenState
               ),
 
               Text(
-                '$freeClaims claims',
+                '${financial.freeClaims} claims',
                 style: const TextStyle(
                   fontSize: 11,
                   color: secondaryText,
                 ),
               ),
             ],
+          ),
+
+          const Divider(),
+
+          _reportMetricRow(
+            'Gross Paid Sales',
+            'RM ${financial.grossSales.toStringAsFixed(2)}',
+          ),
+
+          _reportMetricRow(
+            'Refunds',
+            'RM ${financial.refundedAmount.toStringAsFixed(2)}',
+          ),
+
+          _reportMetricRow(
+            'Net Sales',
+            'RM ${financial.netSales.toStringAsFixed(2)}',
+            valueColor: primaryGreen,
+            bold: true,
           ),
         ],
       ),
@@ -583,53 +690,92 @@ class _MerchantAnalyticsScreenState
     required MerchantReservation reservation,
     required FoodListing? listing,
   }) {
-    final isFree = listing != null &&
-        (listing.donation || listing.price <= 0);
+    final payment = _filteredData.getPayment(
+      reservation.reservationId,
+    );
+
+    final verification = _filteredData.getVerification(
+      reservation.reservationId,
+    );
+
+    final isFree = reservation.totalPrice == 0 &&
+        (reservation.isConfirmed || reservation.isCompleted);
 
     final reservationStatus =
     reservation.status.toLowerCase();
 
-    // Payment information is not implemented yet.
-    final paymentStatus = isFree
-        ? 'Free'
-        : 'Not recorded';
+    String paymentStatus;
 
-    final paymentMethod = isFree
-        ? 'Free Claim'
-        : 'Not recorded';
+    if (payment?.isRefunded == true) {
+      paymentStatus = 'Refunded';
+    } else if (payment?.isPaid == true) {
+      paymentStatus = 'Paid';
+    } else if (payment?.isFailed == true) {
+      paymentStatus = 'Failed';
+    } else if (isFree) {
+      paymentStatus = 'Free';
+    } else if (payment?.isPending == true ||
+        reservation.isPending) {
+      paymentStatus = 'Pending';
+    } else {
+      paymentStatus = 'Not recorded';
+    }
+
+    final paymentMethod = payment?.paymentMethod ??
+        (isFree ? 'Free Claim' : 'Not recorded');
 
     // Display reservation status.
     String pickupStatus;
 
-    switch (reservationStatus) {
-      case 'completed':
-        pickupStatus = 'Completed';
-        break;
-
-      case 'cancelled':
-        pickupStatus = 'Cancelled';
-        break;
-
-      case 'pending':
-        pickupStatus = 'Pending';
-        break;
-
-      case 'confirmed':
-        pickupStatus = 'Awaiting Pickup';
-        break;
-
-      default:
-        pickupStatus = 'Unknown';
+    if (reservationStatus == 'cancelled') {
+      pickupStatus = 'Cancelled';
+    } else if (reservationStatus == 'expired') {
+      pickupStatus = 'Expired';
+    } else if (verification?.isVerified == true &&
+        reservation.isCompleted) {
+      pickupStatus = 'Completed';
+    } else if (reservation.isCompleted) {
+      pickupStatus = 'Verification Missing';
+    } else if (reservation.isConfirmed) {
+      pickupStatus = 'Awaiting Pickup';
+    } else if (reservation.isPending) {
+      pickupStatus = 'Pending Payment';
+    } else {
+      pickupStatus = 'Unknown';
     }
 
     // Reservation amount, not confirmed payment.
     final amount = isFree
         ? 'FREE'
-        : 'RM ${reservation.totalPrice.toStringAsFixed(2)}';
+        : 'RM ${(payment?.amount ?? reservation.totalPrice)
+        .toStringAsFixed(2)}';
 
-    final statusColor = isFree
-        ? Colors.blue
-        : Colors.orange;
+    Color statusColor;
+
+    switch (paymentStatus) {
+      case 'Paid':
+        statusColor = Colors.green;
+        break;
+
+      case 'Free':
+        statusColor = Colors.blue;
+        break;
+
+      case 'Refunded':
+        statusColor = Colors.red;
+        break;
+
+      case 'Failed':
+        statusColor = Colors.red;
+        break;
+
+      case 'Pending':
+        statusColor = Colors.orange;
+        break;
+
+      default:
+        statusColor = Colors.grey;
+    }
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -1389,20 +1535,15 @@ class _MerchantAnalyticsScreenState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _sectionTitle(
-          'Food Performance by Category',
-          subtitle: 'Compare listed, collected and expired portions.',
-        ),
-
-        const SizedBox(height: 12),
-
         _buildDynamicCategoryBreakdown(),
 
         const SizedBox(height: 20),
 
         _sectionTitle(
           'User Demand Pattern',
-          subtitle: 'Demand distribution by scheduled pickup time.',
+          subtitle:
+          'Confirmed and completed reservation portions '
+              'grouped by current scheduled pickup time. ',
         ),
 
         const SizedBox(height: 12),
@@ -1424,178 +1565,208 @@ class _MerchantAnalyticsScreenState
 
 // Food Performance by Category.
   Widget _buildDynamicCategoryBreakdown() {
-    final data = _categoryBreakdown;
+    final data = _analyticsService.calculateCategoryInventory(
+      _filteredData,
+    );
 
-    if (data.isEmpty) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.all(20),
-          child: Text(
-            'No category data available for this period.',
-          ),
-        ),
-      );
-    }
+    const collectedColor = Color(0xFF059669);
+    const expiredColor = Color(0xFFFF174D);
+    const pendingColor = Color(0xFFE5E7EB);
 
-    // Find the largest total to scale the comparison bars.
-    final maxPortions = data
-        .map((item) =>
-    item.collectedPortions + item.expiredPortions)
-        .fold<int>(0, (a, b) => a > b ? a : b);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: data.map((item) {
-        return Container(
-          margin: const EdgeInsets.only(bottom: 18),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: Colors.grey.shade50,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: Colors.grey.shade200,
-            ),
-          ),
-          child: Column(
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: _cardDecoration(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Chart title and selected date filter.
+          Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Category name and listing count.
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      item.category,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14,
-                      ),
-                    ),
+              const Expanded(
+                child: Text(
+                  'Food Performance by Category',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: textColor,
                   ),
-
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.green.shade50,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      '${item.listingCount} listings',
-                      style: TextStyle(
-                        color: Colors.green.shade800,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
 
-              const SizedBox(height: 12),
+              const SizedBox(width: 12),
 
-              // Green = collected, Red = expired.
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final availableWidth =
-                      constraints.maxWidth;
-
-                  final greenWidth = maxPortions == 0
-                      ? 0.0
-                      : availableWidth *
-                      item.collectedPortions /
-                      maxPortions;
-
-                  final redWidth = maxPortions == 0
-                      ? 0.0
-                      : availableWidth *
-                      item.expiredPortions /
-                      maxPortions;
-
-                  return ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: Container(
-                      width: availableWidth,
-                      height: 10,
-                      color: Colors.grey.shade200,
-                      child: Row(
-                        children: [
-                          Container(
-                            width: greenWidth,
-                            color: Colors.green.shade600,
-                          ),
-                          Container(
-                            width: redWidth,
-                            color: Colors.red.shade600,
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
-
-              const SizedBox(height: 12),
-
-              // Collected and expired totals.
-              Row(
-                children: [
-                  Expanded(
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.check_circle_outline,
-                          size: 16,
-                          color: Colors.green.shade700,
-                        ),
-
-                        const SizedBox(width: 5),
-
-                        Flexible(
-                          child: Text(
-                            '${item.collectedPortions} collected',
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.grey.shade700,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  Expanded(
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.warning_amber_outlined,
-                          size: 16,
-                          color: Colors.red.shade700,
-                        ),
-
-                        const SizedBox(width: 5),
-
-                        Flexible(
-                          child: Text(
-                            '${item.expiredPortions} expired',
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.grey.shade700,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+              Text(
+                _selectedDate,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: secondaryText,
+                ),
               ),
             ],
           ),
-        );
-      }).toList(),
+
+          const SizedBox(height: 6),
+
+          const Text(
+            'Lifetime inventory of listings relevant '
+                'to the selected period.',
+            style: TextStyle(
+              fontSize: 11,
+              color: secondaryText,
+            ),
+          ),
+
+          const SizedBox(height: 18),
+
+          if (data.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 20),
+              child: Center(
+                child: Text(
+                  'No category data available.',
+                ),
+              ),
+            ),
+
+          ...data.map((item) {
+            final total = item.totalListedPortions;
+
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Category name and quantities.
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          item.category,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: textColor,
+                          ),
+                        ),
+                      ),
+
+                      const SizedBox(width: 8),
+
+                      Text(
+                        '${item.collectedPortions} col · '
+                            '${item.expiredPortions} exp · '
+                            '${item.activePendingPortions} open / '
+                            '$total '
+                            '(${item.collectionRate.toStringAsFixed(1)}%)',
+                        textAlign: TextAlign.right,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: secondaryText,
+                        ),
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 8),
+
+                  // Stacked progress bar.
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: SizedBox(
+                      height: 10,
+                      child: total == 0
+                          ? const ColoredBox(
+                        color: pendingColor,
+                        child: SizedBox.expand(),
+                      )
+                          : Row(
+                        children: [
+                          if (item.collectedPortions > 0)
+                            Expanded(
+                              flex: item.collectedPortions,
+                              child: const ColoredBox(
+                                color: collectedColor,
+                                child: SizedBox.expand(),
+                              ),
+                            ),
+
+                          if (item.expiredPortions > 0)
+                            Expanded(
+                              flex: item.expiredPortions,
+                              child: const ColoredBox(
+                                color: expiredColor,
+                                child: SizedBox.expand(),
+                              ),
+                            ),
+
+                          if (item.activePendingPortions > 0)
+                            Expanded(
+                              flex: item.activePendingPortions,
+                              child: const ColoredBox(
+                                color: pendingColor,
+                                child: SizedBox.expand(),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
+
+          // Chart legend.
+          Wrap(
+            spacing: 16,
+            runSpacing: 8,
+            children: [
+              _buildCategoryLegend(
+                'Collected',
+                collectedColor,
+              ),
+              _buildCategoryLegend(
+                'Expired',
+                expiredColor,
+              ),
+              _buildCategoryLegend(
+                'Active / Pending',
+                pendingColor,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+  Widget _buildCategoryLegend(
+      String label,
+      Color color,
+      ) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 11,
+          height: 11,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(4),
+          ),
+        ),
+
+        const SizedBox(width: 5),
+
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 11,
+            color: secondaryText,
+          ),
+        ),
+      ],
     );
   }
 
@@ -1731,21 +1902,18 @@ class _MerchantAnalyticsScreenState
     final currentAvailable =
         _summary.currentAvailablePortions;
 
+// Recommendation for available food.
     if (currentAvailable > 0) {
       wasteInsights.add(
-        'You currently have $currentAvailable portions '
-            'available. Consider promoting these items or '
-            'offering discounts to encourage collection '
-            'before pickup closes.',
+        'You currently have $currentAvailable available portions. '
+            'Consider promoting these portions before the pickup deadline.',
       );
     }
 
+// Recommendation for expired food.
     if (_summary.expiredAvailablePortions > 0) {
       wasteInsights.add(
-        '${_summary.expiredAvailablePortions} portions '
-            'remain in expired listings. Review your listing '
-            'quantities and consider reducing the amount '
-            'listed next time.',
+        _buildReportRecommendation(),
       );
     }
 
@@ -1936,6 +2104,42 @@ class _MerchantAnalyticsScreenState
     final financial = _financialSummary;
     final channels = _paymentChannels;
 
+    // Get relevant inventory listings.
+    final inventoryListings =
+    _analyticsService.getInventoryListings(data);
+
+    // Calculate lifetime Open/Res portions.
+    final inventoryOpenRes =
+        summary.totalListedPortions -
+            summary.lifetimeCollectedPortions -
+            summary.lifetimeExpiredPortions;
+
+    // Get reservations within the selected period.
+    final periodReservationIds = data.periodReservations
+        .map((reservation) => reservation.reservationId)
+        .toSet();
+
+    // Get payments within the selected period.
+    final periodPaymentIds = data.periodPayments
+        .map((payment) => payment.reservationId)
+        .toSet();
+
+    // Get relevant transaction records.
+    final reportReservations = data.reservations.where((reservation) {
+      return periodReservationIds.contains(
+        reservation.reservationId,
+      ) || periodPaymentIds.contains(
+        reservation.reservationId,
+      );
+    }).toList();
+
+    reportReservations.sort((a, b) {
+      return _getTransactionDate(b, data)
+          .compareTo(
+        _getTransactionDate(a, data),
+      );
+    });
+
     final selectedDate = _selectedDate;
     final selectedCategory = _selectedCategory;
     final recommendation = _buildReportRecommendation();
@@ -2114,8 +2318,38 @@ class _MerchantAnalyticsScreenState
             sectionTitle('1. Food Performance Summary'),
 
             metricRow(
-              'Total Food Listings',
-              '${data.listings.length} batches',
+              'New Food Listings',
+              '${summary.foodListed} batches',
+            ),
+
+            metricRow(
+              'Collected in Period',
+              '${summary.collectedPortions}',
+            ),
+
+            metricRow(
+              'Expired / Unclaimed in Period',
+              '${summary.expiredAvailablePortions}',
+            ),
+
+            metricRow(
+              'Free Donation Portions Collected',
+              '${summary.freeDonatedPortions}',
+            ),
+
+            pw.Divider(),
+
+            pw.Text(
+              'Lifetime Inventory of Relevant Listings',
+              style: pw.TextStyle(
+                fontWeight: pw.FontWeight.bold,
+                color: PdfColors.green800,
+              ),
+            ),
+
+            metricRow(
+              'Relevant Food Batches',
+              '${inventoryListings.length}',
             ),
 
             metricRow(
@@ -2124,27 +2358,27 @@ class _MerchantAnalyticsScreenState
             ),
 
             metricRow(
-              'Collected Portions',
-              '${summary.collectedPortions}',
+              'Lifetime Collected Portions',
+              '${summary.lifetimeCollectedPortions}',
             ),
 
             metricRow(
-              'Expired / Unclaimed',
-              '${summary.expiredAvailablePortions}',
+              'Lifetime Expired Portions',
+              '${summary.lifetimeExpiredPortions}',
             ),
 
             metricRow(
               'Open/Res',
-              '${summary.currentAvailablePortions + summary.pendingPickupPortions}',
+              '$inventoryOpenRes',
             ),
 
             metricRow(
-              'Collection Rate',
+              'Lifetime Collection Rate',
               '${summary.collectionRate.toStringAsFixed(1)}%',
             ),
 
             metricRow(
-              'Expiry Rate',
+              'Lifetime Expiry Rate',
               '${summary.expiryRate.toStringAsFixed(1)}%',
             ),
 
@@ -2152,7 +2386,7 @@ class _MerchantAnalyticsScreenState
             sectionTitle('2. Financial Summary'),
 
             metricRow(
-              'Gross Sales',
+              'Gross Paid Sales',
               money(financial.grossSales),
             ),
 
@@ -2190,12 +2424,18 @@ class _MerchantAnalyticsScreenState
               headers: [
                 'Channel',
                 'Paid',
+                'Refunded',
+                'Gross Sales',
+                'Refunds',
                 'Net Sales',
               ],
               data: channels.map((channel) {
                 return [
                   channel.channel,
                   '${channel.paidTransactions}',
+                  '${channel.refundedTransactions}',
+                  money(channel.grossAmount),
+                  money(channel.refundedAmount),
                   money(channel.netAmount),
                 ];
               }).toList(),
@@ -2219,10 +2459,20 @@ class _MerchantAnalyticsScreenState
             // Food listings breakdown.
             sectionTitle('4. Food Listings Breakdown'),
 
-            if (data.listings.isEmpty)
+            pw.Text(
+              'Lifetime inventory quantities of relevant food listings.',
+              style: const pw.TextStyle(
+                fontSize: 10,
+                color: PdfColors.grey700,
+              ),
+            ),
+
+            pw.SizedBox(height: 8),
+
+            if (inventoryListings.isEmpty)
               pw.Text('No food listings found.'),
 
-            if (data.listings.isNotEmpty)
+            if (inventoryListings.isNotEmpty)
               pw.TableHelper.fromTextArray(
                 headers: [
                   'Food Name',
@@ -2232,7 +2482,7 @@ class _MerchantAnalyticsScreenState
                   'Expired',
                 ],
 
-                data: data.listings.map((listing) {
+                data: inventoryListings.map((listing) {
                   final reservations =
                   data.reservations.where(
                         (reservation) =>
@@ -2300,21 +2550,26 @@ class _MerchantAnalyticsScreenState
             // Transaction details.
             sectionTitle('5. Transaction Details'),
 
-            if (data.reservations.isEmpty)
+            if (reportReservations.isEmpty)
               pw.Text('No transaction records found.'),
 
-            if (data.reservations.isNotEmpty)
+            if (reportReservations.isNotEmpty)
               pw.TableHelper.fromTextArray(
                 headers: [
                   'Food',
                   'Qty',
-                  'Amount',
+                  'Transaction Amount',
+                  'Method',
                   'Payment',
-                  'Reservation',
+                  'Pickup',
+                  'Date',
                 ],
 
-                data: data.reservations.map((reservation) {
+                data: reportReservations.map((reservation) {
                   final payment = data.getPayment(
+                    reservation.reservationId,
+                  );
+                  final verification = data.getVerification(
                     reservation.reservationId,
                   );
 
@@ -2333,8 +2588,46 @@ class _MerchantAnalyticsScreenState
                           (reservation.isConfirmed ||
                               reservation.isCompleted);
 
-                  final paymentStatus = payment?.status ??
-                      (isFree ? 'Free' : 'Not recorded');
+                  String paymentStatus;
+
+                  if (payment?.isRefunded == true) {
+                    paymentStatus = 'Refunded';
+                  } else if (payment?.isPaid == true) {
+                    paymentStatus = 'Paid';
+                  } else if (payment?.isFailed == true) {
+                    paymentStatus = 'Failed';
+                  } else if (isFree) {
+                    paymentStatus = 'Free';
+                  } else if (payment?.isPending == true ||
+                      reservation.isPending) {
+                    paymentStatus = 'Pending';
+                  } else {
+                    paymentStatus = 'Not recorded';
+                  }
+                  final paymentMethod = payment?.paymentChannel ??
+                      (isFree ? 'Free Claim' : '-');
+
+                  String pickupStatus;
+
+                  if (reservation.isCancelled) {
+                    pickupStatus = 'Cancelled';
+                  } else if (reservation.status.toLowerCase() == 'expired') {
+                    pickupStatus = 'Expired';
+                  } else if (reservation.isCompleted &&
+                      verification?.isVerified == true) {
+                    pickupStatus = 'Completed';
+                  } else if (reservation.isCompleted) {
+                    pickupStatus = 'Verification Missing';
+                  } else if (reservation.isConfirmed) {
+                    pickupStatus = 'Awaiting Pickup';
+                  } else if (reservation.isPending) {
+                    pickupStatus = 'Pending Payment';
+                  } else {
+                    pickupStatus = reservation.status;
+                  }
+
+                  final transactionDate =
+                  _getTransactionDate(reservation, data);
 
                   return [
                     foodName,
@@ -2343,8 +2636,10 @@ class _MerchantAnalyticsScreenState
                       payment?.amount ??
                           reservation.totalPrice,
                     ),
+                    paymentMethod,
                     paymentStatus,
-                    reservation.status,
+                    pickupStatus,
+                    formatDate(transactionDate),
                   ];
                 }).toList(),
 
@@ -2384,15 +2679,28 @@ class _MerchantAnalyticsScreenState
             sectionTitle('7. Report Notes'),
 
             pw.Text(
-              'Listed portions are estimated using current '
+              '1. New food listings are based on creation dates.\n\n'
+                  '2. Period collections are based on successful '
+                  'pickup verification dates.\n\n'
+                  '3. Expired portions are based on pickup deadlines '
+                  'and current remaining stock.\n\n'
+                  '4. Financial information is based on recorded '
+                  'simulated payment transactions.\n\n'
+                  '5. Net sales exclude fully refunded payments. '
+                  'Refunds are grouped by the original payment date.\n\n'
+                  '6. Free claims count successful free reservations, '
+                  'not individual food portions.\n\n'
+                  '7. Listed portions are estimated using current '
                   'stock and reservation records.\n\n'
-                  'Collected portions are based on completed '
-                  'reservations.\n\n'
-                  'Financial information is based on recorded '
-                  'payment transactions.\n\n'
-                  'Date filters are based on food listing '
-                  'creation dates.\n\n'
-                  'Refund calculations assume full refunds.',
+                  '8. Inventory quantities and inventory rates represent '
+                  'the lifetime performance of relevant food listings, '
+                  'not historical stock snapshots.\n\n'
+                  '9. Transaction details include reservations or '
+                  'payments recorded within the selected period.\n\n'
+                  '10. Transaction amounts represent the recorded '
+                  'payment amount or expected reservation price. '
+                  'Only successful, non-refunded payments contribute '
+                  'to net sales.',
               style: const pw.TextStyle(
                 fontSize: 10,
                 color: PdfColors.grey700,
@@ -2451,7 +2759,12 @@ class _MerchantAnalyticsScreenState
 
     if (!mounted) return;
 
-    final listings = _filteredData.listings;
+    final listings = _analyticsService.getInventoryListings(
+      _filteredData,
+    );
+
+    final financial = _financialSummary;
+    final newListings = _summary.foodListed;
 
     // Use the same calculations as the dashboard.
     final totalCollected = _summary.collectedPortions;
@@ -2593,22 +2906,39 @@ class _MerchantAnalyticsScreenState
                       child: Column(
                         children: [
                           _reportMetricRow(
-                            'Estimated Food Listed:',
+                            'New Food Listings:',
+                            '$newListings batches',
+                          ),
+
+                          _reportMetricRow(
+                            'Collected in Period:',
+                            '$totalCollected portions',
+                            valueColor: primaryGreen,
+                          ),
+
+                          _reportMetricRow(
+                            'Expired in Period:',
+                            '$totalExpired portions',
+                            valueColor: Colors.red,
+                          ),
+
+                          const Divider(height: 20),
+
+                          _reportMetricRow(
+                            'Estimated Listed (Lifetime):',
                             '$totalListed portions '
                                 '(${listings.length} batches)',
                           ),
 
                           _reportMetricRow(
-                            'Collected Food:',
-                            '$totalCollected portions '
-                                '(${collectionRate.toStringAsFixed(1)}%)',
+                            'Lifetime Collection Rate:',
+                            '${collectionRate.toStringAsFixed(1)}%',
                             valueColor: primaryGreen,
                           ),
 
                           _reportMetricRow(
-                            'Expired / Unclaimed Food:',
-                            '$totalExpired portions '
-                                '(${expiryRate.toStringAsFixed(1)}%)',
+                            'Lifetime Expiry Rate:',
+                            '${expiryRate.toStringAsFixed(1)}%',
                             valueColor: Colors.red,
                           ),
 
@@ -2717,24 +3047,53 @@ class _MerchantAnalyticsScreenState
                             onPressed: () async {
                               final report = '''
 SECONDPLATE MERCHANT REPORT
+
 Store: $storeName
 Period: $_selectedDate
 Category: $categoryName
+
 ----------------------------------------
-Estimated Food Listed: $totalListed portions
-Total Listings: ${listings.length}
+PERIOD PERFORMANCE
+----------------------------------------
+New Food Listings: $newListings batches
 Collected: $totalCollected portions
+Expired / Unclaimed: $totalExpired portions
+Free Donation Portions Collected: ${_summary.freeDonatedPortions}
+
+----------------------------------------
+LIFETIME INVENTORY OF RELEVANT LISTINGS
+----------------------------------------
+Relevant Food Batches: ${listings.length}
+Estimated Listed: $totalListed portions
+Lifetime Collected: ${_summary.lifetimeCollectedPortions} portions
+Lifetime Expired: ${_summary.lifetimeExpiredPortions} portions
 Collection Rate: ${collectionRate.toStringAsFixed(1)}%
-Expired: $totalExpired portions
 Expiry Rate: ${expiryRate.toStringAsFixed(1)}%
+
+----------------------------------------
+CURRENT STOCK
+----------------------------------------
+Available Portions: ${_summary.currentAvailablePortions}
 Pending Pickup: $totalPending portions
+
 ----------------------------------------
-Gross Paid Sales: Not available
-Refunds: Not available
-Net Sales Revenue: Not available
+FINANCIAL SUMMARY
 ----------------------------------------
-Planning Recommendation:
+Gross Paid Sales: RM ${financial.grossSales.toStringAsFixed(2)}
+Refunds: RM ${financial.refundedAmount.toStringAsFixed(2)}
+Net Sales: RM ${financial.netSales.toStringAsFixed(2)}
+
+Paid Transactions: ${financial.paidTransactions}
+Refunded Transactions: ${financial.refundedTransactions}
+Free Claims: ${financial.freeClaims}
+
+----------------------------------------
+PLANNING RECOMMENDATION
+----------------------------------------
 $recommendation
+
+Note: Listed portions are estimated.
+Refunds are grouped by the original payment date.
 ''';
 
                               await Clipboard.setData(

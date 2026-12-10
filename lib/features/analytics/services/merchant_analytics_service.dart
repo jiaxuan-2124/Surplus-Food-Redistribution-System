@@ -18,6 +18,8 @@ class MerchantAnalyticsSummary {
   final int currentAvailablePortions;
   final int totalListedPortions;
   final int freeDonatedPortions;
+  final int lifetimeCollectedPortions;
+  final int lifetimeExpiredPortions;
 
   MerchantAnalyticsSummary({
     required this.foodListed,
@@ -31,6 +33,8 @@ class MerchantAnalyticsSummary {
     required this.currentAvailablePortions,
     required this.totalListedPortions,
     required this.freeDonatedPortions,
+    required this.lifetimeCollectedPortions,
+    required this.lifetimeExpiredPortions,
   });
 
   // Getters compatible with the testing project UI.
@@ -45,13 +49,15 @@ class MerchantAnalyticsSummary {
   double get collectionRate {
     if (totalListedPortions == 0) return 0.0;
 
-    return collected / totalListedPortions * 100;
+    return lifetimeCollectedPortions /
+        totalListedPortions * 100;
   }
 
   double get expiryRate {
     if (totalListedPortions == 0) return 0.0;
 
-    return expiredRemaining / totalListedPortions * 100;
+    return lifetimeExpiredPortions /
+        totalListedPortions * 100;
   }
 }
 class MerchantAnalyticsService {
@@ -62,7 +68,63 @@ class MerchantAnalyticsService {
     return listing.displayStatus == ListingStatus.expired;
   }
 
-// Check whether food is currently available for reservation.
+  bool isListingExpiredInPeriod(
+      FoodListing listing,
+      MerchantAnalyticsData data,
+      ) {
+    if (!isListingExpired(listing)) {
+      return false;
+    }
+
+    final expiredAt = listing.pickupEnd;
+
+    if (data.startDate != null &&
+        expiredAt.isBefore(data.startDate!)) {
+      return false;
+    }
+
+    if (data.endDate != null &&
+        expiredAt.isAfter(data.endDate!)) {
+      return false;
+    }
+
+    return true;
+  }
+
+  List<FoodListing> getInventoryListings(
+      MerchantAnalyticsData data,
+      ) {
+    final relevantIds = <String>{
+      ...data.periodListings.map((item) => item.listingId),
+      ...data.periodReservations.map((item) => item.listingId),
+      ...data.periodCollections.map((item) => item.listingId),
+    };
+
+    // Include listings with payments in the selected period.
+    final paymentReservationIds = data.periodPayments
+        .map((payment) => payment.reservationId)
+        .toSet();
+
+    for (final reservation in data.reservations) {
+      if (paymentReservationIds.contains(
+        reservation.reservationId,
+      )) {
+        relevantIds.add(reservation.listingId);
+      }
+    }
+
+    return data.listings.where((listing) {
+      if (listing.status == ListingStatus.deleted) {
+        return false;
+      }
+
+      return relevantIds.contains(listing.listingId) ||
+          isListingExpiredInPeriod(listing, data) ||
+          (data.startDate == null && data.endDate == null);
+    }).toList();
+  }
+
+  // Check whether food is currently available for reservation.
   bool isListingAvailable(FoodListing listing) {
     return listing.displayStatus == ListingStatus.active ||
         listing.displayStatus == ListingStatus.lowStock;
@@ -213,32 +275,12 @@ class MerchantAnalyticsService {
       if (listing.status == ListingStatus.deleted) {
         return false;
       }
-
       // Check food category.
       if (category != 'All Food Categories' &&
           listing.category.trim().toLowerCase() !=
               category.trim().toLowerCase()) {
         return false;
       }
-
-      // Check listing creation date.
-      final createdAt =
-      data.getListingCreatedAt(listing.listingId);
-
-      if (startDate != null || endDate != null) {
-        if (createdAt == null) return false;
-      }
-
-      if (startDate != null &&
-          createdAt!.isBefore(startDate)) {
-        return false;
-      }
-
-      if (endDate != null &&
-          createdAt!.isAfter(endDate)) {
-        return false;
-      }
-
       return true;
     }).toList();
 
@@ -282,6 +324,8 @@ class MerchantAnalyticsService {
       listingCreatedDates: data.listingCreatedDates,
       payments: filteredPayments,
       verifications: filteredVerifications,
+      startDate: startDate,
+      endDate: endDate,
     );
   }
 
@@ -297,8 +341,8 @@ class MerchantAnalyticsService {
     int failedTransactions = 0;
     int freeClaims = 0;
 
-    // Calculate payment information.
-    for (final payment in data.payments) {
+    // Calculate payment information for the selected period.
+    for (final payment in data.periodPayments) {
       if (payment.isPaid) {
         paidAmount += payment.amount;
         paidTransactions++;
@@ -312,8 +356,8 @@ class MerchantAnalyticsService {
       }
     }
 
-    // Calculate successful free food claims.
-    for (final reservation in data.reservations) {
+    // Calculate successful free food claims for the selected period.
+    for (final reservation in data.periodReservations) {
       final isFree = reservation.totalPrice == 0;
 
       final isValidClaim =
@@ -353,7 +397,7 @@ class MerchantAnalyticsService {
     };
 
     // Include additional recorded payment channels.
-    for (final payment in data.payments) {
+    for (final payment in data.periodPayments) {
       channels.add(payment.paymentChannel);
     }
 
@@ -366,7 +410,7 @@ class MerchantAnalyticsService {
       double paidAmount = 0.0;
       double refundedAmount = 0.0;
 
-      final channelPayments = data.payments.where(
+      final channelPayments = data.periodPayments.where(
             (payment) => payment.paymentChannel == channel,
       );
 
@@ -417,6 +461,10 @@ class MerchantAnalyticsService {
     int currentAvailablePortions = 0;
     int freeDonatedPortions = 0;
 
+    final periodCollectionIds = data.periodCollections
+        .map((reservation) => reservation.reservationId)
+        .toSet();
+
     double netSales = 0;
 
     final Map<String, int> categoryBreakdown = {};
@@ -424,7 +472,10 @@ class MerchantAnalyticsService {
     // Calculate food listing metrics.
     for (final listing in validListings) {
       if (isListingExpired(listing)) {
-        expiredRemaining += listing.quantityAvailable;
+
+        if (isListingExpiredInPeriod(listing, data)) {
+          expiredRemaining += listing.quantityAvailable;
+        }
       } else if (isListingAvailable(listing)) {
         currentAvailablePortions += listing.quantityAvailable;
       }
@@ -443,13 +494,18 @@ class MerchantAnalyticsService {
       // Ignore reservations outside the selected listings.
       if (listing == null) continue;
 
-      final isFree = listing.donation || listing.price <= 0;
+      final isFree = reservation.totalPrice == 0;
 
       if (reservation.isCompleted) {
-        collected += reservation.quantity;
 
-        if (isFree) {
-          freeDonatedPortions += reservation.quantity;
+        if (periodCollectionIds.contains(
+          reservation.reservationId,
+        )) {
+          collected += reservation.quantity;
+
+          if (isFree) {
+            freeDonatedPortions += reservation.quantity;
+          }
         }
       } else if (reservation.isAwaitingPickup) {
         pendingReservations += reservation.quantity;
@@ -464,14 +520,45 @@ class MerchantAnalyticsService {
     }).length;
 
     // Reconstruct portions from available records.
+    final inventoryListings = getInventoryListings(data);
+
+    final inventoryIds = inventoryListings
+        .map((listing) => listing.listingId)
+        .toSet();
+
+    int inventoryCollected = 0;
+    int inventoryExpired = 0;
+    int inventoryAvailable = 0;
+    int inventoryPending = 0;
+
+    for (final listing in inventoryListings) {
+      if (isListingExpired(listing)) {
+        inventoryExpired += listing.quantityAvailable;
+      } else if (isListingAvailable(listing)) {
+        inventoryAvailable += listing.quantityAvailable;
+      }
+    }
+
+    for (final reservation in data.reservations) {
+      if (!inventoryIds.contains(reservation.listingId)) {
+        continue;
+      }
+
+      if (reservation.isCompleted) {
+        inventoryCollected += reservation.quantity;
+      } else if (reservation.isAwaitingPickup) {
+        inventoryPending += reservation.quantity;
+      }
+    }
+
     final totalListedPortions =
-        collected +
-            pendingReservations +
-            currentAvailablePortions +
-            expiredRemaining;
+        inventoryCollected +
+            inventoryExpired +
+            inventoryAvailable +
+            inventoryPending;
 
     return MerchantAnalyticsSummary(
-      foodListed: validListings.length,
+      foodListed: data.periodListings.length,
       collected: collected,
       expiredRemaining: expiredRemaining,
       netSales: netSales,
@@ -482,7 +569,75 @@ class MerchantAnalyticsService {
       currentAvailablePortions: currentAvailablePortions,
       totalListedPortions: totalListedPortions,
       freeDonatedPortions: freeDonatedPortions,
+      lifetimeCollectedPortions: inventoryCollected,
+      lifetimeExpiredPortions: inventoryExpired,
     );
+  }
+
+  // Calculate lifetime inventory performance by category.
+  List<CategoryAnalytics> calculateCategoryInventory(
+      MerchantAnalyticsData data,
+      ) {
+    final listings = getInventoryListings(data);
+
+    final categories = listings
+        .map((listing) => listing.category)
+        .toSet();
+
+    final results = <CategoryAnalytics>[];
+
+    for (final category in categories) {
+      final categoryListings = listings.where(
+            (listing) => listing.category == category,
+      ).toList();
+
+      final listingIds = categoryListings
+          .map((listing) => listing.listingId)
+          .toSet();
+
+      int collected = 0;
+      int expired = 0;
+      int available = 0;
+      int pending = 0;
+
+      // Calculate collected and reserved portions.
+      for (final reservation in data.reservations) {
+        if (!listingIds.contains(reservation.listingId)) {
+          continue;
+        }
+
+        if (reservation.isCompleted) {
+          collected += reservation.quantity;
+        } else if (reservation.isAwaitingPickup) {
+          pending += reservation.quantity;
+        }
+      }
+
+      // Calculate available and expired stock.
+      for (final listing in categoryListings) {
+        if (isListingExpired(listing)) {
+          expired += listing.quantityAvailable;
+        } else if (isListingAvailable(listing)) {
+          available += listing.quantityAvailable;
+        }
+      }
+
+      results.add(
+        CategoryAnalytics(
+          category: category,
+          listingCount: categoryListings.length,
+          collectedPortions: collected,
+          expiredPortions: expired,
+          activePendingPortions: available + pending,
+        ),
+      );
+    }
+
+    results.sort(
+          (a, b) => a.category.compareTo(b.category),
+    );
+
+    return results;
   }
 
 // Calculate food performance for each category.
@@ -511,25 +666,36 @@ class MerchantAnalyticsService {
       int collected = 0;
       int expired = 0;
 
-      // Count completed reservation portions.
-      for (final reservation in data.reservations) {
+      // Count portions collected within the selected period.
+      for (final reservation in data.periodCollections) {
         if (listingIds.contains(reservation.listingId) &&
-            reservation.status.toLowerCase() == 'completed') {
+            reservation.isCompleted) {
           collected += reservation.quantity;
         }
       }
 
-      // Count remaining expired portions.
+      // Count portions expiring within the selected period.
       for (final listing in categoryListings) {
-        if (isListingExpired(listing)) {
+        if (isListingExpiredInPeriod(listing, data)) {
           expired += listing.quantityAvailable;
         }
       }
 
+      final periodListingCount = data.periodListings
+          .where((listing) => listing.category == category)
+          .length;
+
+      if (periodListingCount == 0 &&
+          collected == 0 &&
+          expired == 0) {
+        continue;
+      }
       results.add(
         CategoryAnalytics(
           category: category,
-          listingCount: categoryListings.length,
+          listingCount: data.periodListings.where((listing) {
+            return listing.category == category;
+          }).length,
           collectedPortions: collected,
           expiredPortions: expired,
         ),
@@ -545,14 +711,16 @@ class MerchantAnalyticsService {
       MerchantAnalyticsData data,
       ) {
     final windows = [
+      '00:00–06:00 (Early Morning)',
+      '06:00–11:00 (Breakfast)',
       '11:00–15:00 (Lunch)',
       '15:00–18:00 (Tea)',
       '18:00–20:00 (Dinner Peak)',
-      '20:00+ (Late Night)',
+      '20:00–00:00 (Late Night)',
     ];
 
-    final reservedCounts = List<int>.filled(4, 0);
-    final collectedCounts = List<int>.filled(4, 0);
+    final reservedCounts = List<int>.filled(windows.length, 0);
+    final collectedCounts = List<int>.filled(windows.length, 0);
 
     final listingsById = {
       for (final listing in data.listings)
@@ -573,22 +741,37 @@ class MerchantAnalyticsService {
         continue;
       }
 
-      // Use the food listing's scheduled pickup start time.
-      final hour = listing.pickupStart.toLocal().hour;
+      // Check whether the scheduled pickup is within
+      // the selected reporting period.
+      final pickupDate = listing.pickupStart;
+
+      if (data.startDate != null &&
+          pickupDate.isBefore(data.startDate!)) {
+        continue;
+      }
+
+      if (data.endDate != null &&
+          pickupDate.isAfter(data.endDate!)) {
+        continue;
+      }
+
+      // Determine the scheduled pickup time window.
+      final hour = pickupDate.toLocal().hour;
 
       int windowIndex;
 
-      if (hour >= 11 && hour < 15) {
+      if (hour < 6) {
         windowIndex = 0;
-      } else if (hour >= 15 && hour < 18) {
+      } else if (hour < 11) {
         windowIndex = 1;
-      } else if (hour >= 18 && hour < 20) {
+      } else if (hour < 15) {
         windowIndex = 2;
-      } else if (hour >= 20) {
+      } else if (hour < 18) {
         windowIndex = 3;
+      } else if (hour < 20) {
+        windowIndex = 4;
       } else {
-        // Pickup times before 11 AM are outside these windows.
-        continue;
+        windowIndex = 5;
       }
 
       reservedCounts[windowIndex] += reservation.quantity;
