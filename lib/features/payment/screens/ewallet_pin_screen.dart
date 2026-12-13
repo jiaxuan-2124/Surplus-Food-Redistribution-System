@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/payment_countdown_bar.dart';
 
 /// Simulated Malaysian e-Wallet flow:
 /// Step 0: Pick e-Wallet (Touch 'n Go, GrabPay, MAE, Boost) + enter mobile number
@@ -121,6 +122,7 @@ class _EwalletPinScreenState extends State<EwalletPinScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF6F8F7),
       appBar: AppBar(
+        bottom: PaymentCountdownBar.forAppBar(widget.deadline),
         backgroundColor: Colors.white,
         elevation: 0.5,
         leading: IconButton(
