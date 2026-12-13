@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -21,8 +22,12 @@ class RegisterScreenState extends State<RegisterScreen> {
   bool _obscurePassword = true;
   bool _agreedToTerms = false;
 
-  // File upload state for JAKIM certificate
-  String? _jakimFileName;
+  // File upload state for merchant certificates
+  String? _jakimFileName; // optional
+  String? _hygieneFileName; // required
+  bool _hygieneError = false;
+  Uint8List? _jakimBytes;
+  Uint8List? _hygieneBytes;
 
   // Customer Controllers
   final _fullNameController = TextEditingController();
@@ -187,6 +192,19 @@ class RegisterScreenState extends State<RegisterScreen> {
   void _submitForm() async {
     if (!_formKey.currentState!.validate()) return;
 
+    // Merchant must upload the Premises Hygiene Certificate
+    if (_selectedRoleIndex == 1 &&
+        (_hygieneFileName == null || _hygieneBytes == null)) {
+      setState(() => _hygieneError = true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please upload your Premises Hygiene Certificate.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
     if (!_agreedToTerms) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -217,6 +235,9 @@ class RegisterScreenState extends State<RegisterScreen> {
           ownerName: _ownerNameController.text.trim(),
           ssmNumber: _ssmController.text.trim(),
           halalStatus: _jakimFileName ?? _halalCertController.text.trim(),
+          hygieneCert: _hygieneFileName!,
+          halalBytes: _jakimBytes,
+          hygieneBytes: _hygieneBytes!,
           email: _merchantEmailController.text.trim(),
           phone: _merchantPhoneController.text.trim(),
           campusHub: _selectedMerchantHub,
@@ -279,6 +300,181 @@ class RegisterScreenState extends State<RegisterScreen> {
       ),
     );
   }
+
+  Widget _roleTab(int index, IconData icon, String text, Color primaryColor) {
+    final selected = _selectedRoleIndex == index;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => setState(() => _selectedRoleIndex = index),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            color: selected ? Colors.white : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+            boxShadow: selected
+                ? [const BoxShadow(color: Colors.black12, blurRadius: 4)]
+                : [],
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon,
+                  size: 16, color: selected ? primaryColor : Colors.grey),
+              const SizedBox(width: 6),
+              Text(
+                text,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: selected ? primaryColor : Colors.grey,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  TextSpan _policyLink(
+      String text, String title, String content, Color color) {
+    return TextSpan(
+      text: text,
+      style: TextStyle(
+        color: color,
+        fontWeight: FontWeight.bold,
+        decoration: TextDecoration.underline,
+      ),
+      recognizer: TapGestureRecognizer()
+        ..onTap = () => _showPolicyDialog(context, title, content),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // POLICY TEXTS
+  // ---------------------------------------------------------------------------
+
+  static const String _safetyRules = '''1. Purpose
+SecondPlate connects food merchants with customers to help reduce food waste by making surplus food available at discounted prices or for free. These rules help ensure that food listed on SecondPlate is handled responsibly and that users understand their responsibilities.
+
+2. Merchant Responsibilities
+All merchants using SecondPlate must follow these rules:
+
+1. Food quality: Only list food that is suitable for human consumption and has been handled and stored appropriately.
+2. Accurate information: Provide the correct food name, description, category, price, available quantity, expiry information where applicable, and pickup time.
+3. Food condition: Do not list spoiled, contaminated, unsafe, or otherwise unsuitable food.
+4. Food images: Use images that reasonably represent the food being offered.
+5. Food availability: Keep listing quantities accurate and update availability when food is reserved or no longer available.
+6. Food handling: Handle and store food in accordance with applicable food safety and hygiene requirements.
+7. Allergen information: Provide known ingredient and allergen information where applicable. Customers should contact the merchant if they need clarification.
+
+3. Customer Responsibilities
+Customers using SecondPlate should:
+
+1. Read the food description, quantity, price, expiry information where provided, and pickup instructions before reserving.
+2. Inform the merchant of relevant food allergies or dietary concerns before collection when necessary.
+3. Follow any storage, handling, and consumption instructions provided by the merchant.
+4. Avoid consuming food that appears spoiled, contaminated, or otherwise unsafe.
+5. Report suspected unsafe food or misleading listings to SecondPlate's administrator.
+
+4. Food Listings and Safety Reports
+SecondPlate administrators may review reported listings and take appropriate action, including removing listings that appear unsafe or violate platform rules.
+
+Merchants are responsible for the food they prepare, handle, store, and offer. SecondPlate provides the platform for listing and reserving surplus food; a listing on the platform does not guarantee that food is suitable for every customer's dietary needs.
+
+5. Violations
+Users who repeatedly violate these rules may have their listings removed, their accounts suspended, or their access restricted, subject to review and applicable requirements.
+
+6. Agreement
+By registering for and using SecondPlate, users acknowledge these Food Safety Rules and agree to follow the requirements applicable to their role.''';
+
+  static const String _selfPickup = '''1. Purpose
+SecondPlate operates on a self-pickup basis. Customers must collect reserved food directly from the merchant's stated pickup location within the specified pickup time window. SecondPlate does not provide a delivery service.
+
+2. Customer Responsibilities
+Customers must:
+
+1. Check pickup details: Review the merchant's pickup location, pickup start time, and pickup end time before confirming a reservation.
+2. Arrive on time: Collect the reserved food within the displayed pickup window.
+3. Show the QR pass: Present the valid reservation QR pass to the merchant during collection.
+4. Follow verification: Allow the merchant to scan and verify the QR pass before the food is handed over.
+5. Check reservation details: Confirm the food name and quantity associated with the reservation.
+6. Follow cancellation rules: Cancel reservations through SecondPlate within the permitted cancellation period, where cancellation is available.
+7. Contact the merchant: Contact the merchant or use the available support channel if there is a problem with collection.
+
+A QR pass is intended for the reservation shown in SecondPlate. Customers must not attempt to reuse a pass that has already been redeemed.
+
+3. Merchant Responsibilities
+Merchants must:
+
+1. Provide a clear and accurate pickup location and pickup time window.
+2. Prepare the reserved quantity for collection where possible.
+3. Check the reservation details and scan the customer's QR pass using SecondPlate's pickup verification feature.
+4. Confirm collection only after the correct reservation has been verified and the food has been handed over.
+5. Not accept an invalid, expired, or already-redeemed QR pass as proof of a valid collection.
+6. Keep reservation and collection statuses accurate in the system.
+
+4. QR Pass and Collection Status
+SecondPlate uses QR verification to help prevent duplicate or unauthorized collections.
+
+A reservation may have different statuses, such as pending, confirmed, collected, cancelled, or expired, depending on the implemented workflow.
+
+A successful QR scan should only allow collection when the reservation is eligible for pickup. Each valid pickup pass must not be redeemed more than once.
+
+5. Cancellations, Missed Pickups, and Refunds
+Customers may cancel reservations only according to the cancellation rules displayed in SecondPlate.
+
+Where applicable, cancelled reservations may return their portions to the available food stock. Refunds are subject to payment status, eligibility, and the system's implemented refund process.
+
+Customers who miss the pickup window should contact the merchant or administrator for assistance. A missed pickup does not automatically guarantee a refund or replacement.
+
+6. Collection Problems
+If a merchant cannot provide a confirmed reservation, or a customer encounters a pickup problem, the parties should contact each other or seek administrator assistance through the available support process.
+
+7. Agreement
+By registering for and using SecondPlate, customers and merchants acknowledge these Self-Pickup Guidelines and agree to follow the collection and verification procedures.''';
+
+  static const String _foodHygiene = '''1. Purpose
+This policy establishes basic hygiene expectations for surplus food offered through SecondPlate. It supports responsible food handling and helps users understand the importance of cleanliness, appropriate storage, and accurate food information.
+
+2. Merchant Hygiene Requirements
+Merchants are expected to:
+
+1. Maintain cleanliness: Keep food preparation, storage, packaging, and handling areas clean.
+2. Handle food safely: Follow appropriate hygiene practices when preparing, packaging, storing, and handing over food.
+3. Store food appropriately: Maintain suitable storage conditions for the type of food and follow applicable temperature-control requirements.
+4. Use suitable packaging: Package food in clean, appropriate containers that help protect it from contamination during collection.
+5. Provide accurate information: State the food description and relevant expiry or consumption information where applicable.
+6. Communicate allergens: Provide known allergen information when relevant and avoid making unsupported claims about allergen-free food.
+7. Avoid unsafe listings: Do not offer food that has been contaminated, stored improperly, or deemed unsuitable for consumption.
+8. Maintain required compliance: Follow applicable food safety laws, hygiene requirements, and any relevant licensing or certification conditions.
+
+3. Customer Hygiene Responsibilities
+Customers should:
+
+1. Collect food promptly within the stated pickup window.
+2. Keep collected food in suitable conditions and follow any storage or consumption instructions provided.
+3. Check the packaging and visible condition of food before accepting it.
+4. Ask the merchant about ingredients or allergens when necessary.
+5. Avoid consuming food that appears unsafe and report serious concerns to the merchant or SecondPlate administrator.
+
+4. Merchant Verification and Approval
+SecondPlate may require merchants to submit business information and relevant Halal or hygiene credentials where applicable as part of the merchant onboarding and approval process.
+
+Administrators may review submitted information and approve or reject merchant applications according to the platform's requirements.
+
+Platform approval is not a substitute for official food safety inspections, legal compliance, or certification by the relevant authorities.
+
+5. Reporting Hygiene Concerns
+Customers and merchants should report suspected contamination, unsafe handling, misleading food information, or other serious hygiene concerns to the SecondPlate administrator.
+
+The administrator may review the report, request further information, moderate the relevant listing, or restrict an account when appropriate.
+
+6. Policy Violations
+Failure to follow this policy may result in listing removal, account suspension, or other appropriate platform action. Serious concerns may also need to be referred to the relevant authorities.
+
+7. Agreement
+By registering for and using SecondPlate, users acknowledge this Food Hygiene Policy and agree to follow the requirements applicable to their role.''';
 
   @override
   Widget build(BuildContext context) {
@@ -353,104 +549,10 @@ class RegisterScreenState extends State<RegisterScreen> {
                   ),
                   child: Row(
                     children: [
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () => setState(
-                            () => _selectedRoleIndex = 0,
-                          ),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 10,
-                            ),
-                            decoration: BoxDecoration(
-                              color: _selectedRoleIndex == 0
-                                  ? Colors.white
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(8),
-                              boxShadow: _selectedRoleIndex == 0
-                                  ? [
-                                      const BoxShadow(
-                                        color: Colors.black12,
-                                        blurRadius: 4,
-                                      ),
-                                    ]
-                                  : [],
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  Icons.person_outline,
-                                  size: 16,
-                                  color: _selectedRoleIndex == 0
-                                      ? primaryColor
-                                      : Colors.grey,
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  'Customer',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                    color: _selectedRoleIndex == 0
-                                        ? primaryColor
-                                        : Colors.grey,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () => setState(
-                            () => _selectedRoleIndex = 1,
-                          ),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 10,
-                            ),
-                            decoration: BoxDecoration(
-                              color: _selectedRoleIndex == 1
-                                  ? Colors.white
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(8),
-                              boxShadow: _selectedRoleIndex == 1
-                                  ? [
-                                      const BoxShadow(
-                                        color: Colors.black12,
-                                        blurRadius: 4,
-                                      ),
-                                    ]
-                                  : [],
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  Icons.storefront_outlined,
-                                  size: 16,
-                                  color: _selectedRoleIndex == 1
-                                      ? primaryColor
-                                      : Colors.grey,
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  'F&B Merchant',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                    color: _selectedRoleIndex == 1
-                                        ? primaryColor
-                                        : Colors.grey,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
+                      _roleTab(0, Icons.person_outline, 'Customer',
+                          primaryColor),
+                      _roleTab(1, Icons.storefront_outlined, 'F&B Merchant',
+                          primaryColor),
                     ],
                   ),
                 ),
@@ -534,7 +636,7 @@ class RegisterScreenState extends State<RegisterScreen> {
                 ),
                 const SizedBox(height: 16),
 
-                // Checkbox Terms & Conditions with Interactive Policy Popups
+                // Terms & Conditions with interactive policy popups
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -556,175 +658,26 @@ class RegisterScreenState extends State<RegisterScreen> {
                             ),
                             children: [
                               const TextSpan(text: 'I agree to the '),
-
-                              // FOOD SAFETY RULES
-                              TextSpan(
-                                text: 'SecondPlate Safety rules',
-                                style: TextStyle(
-                                  color: primaryColor,
-                                  fontWeight: FontWeight.bold,
-                                  decoration: TextDecoration.underline,
-                                ),
-                                recognizer: TapGestureRecognizer()
-                                  ..onTap = () => _showPolicyDialog(
-                                        context,
-                                        'SecondPlate Food Safety Rules',
-                                        '''1. Purpose
-SecondPlate connects food merchants with customers to help reduce food waste by making surplus food available at discounted prices or for free. These rules help ensure that food listed on SecondPlate is handled responsibly and that users understand their responsibilities.
-
-2. Merchant Responsibilities
-All merchants using SecondPlate must follow these rules:
-
-1. Food quality: Only list food that is suitable for human consumption and has been handled and stored appropriately.
-2. Accurate information: Provide the correct food name, description, category, price, available quantity, expiry information where applicable, and pickup time.
-3. Food condition: Do not list spoiled, contaminated, unsafe, or otherwise unsuitable food.
-4. Food images: Use images that reasonably represent the food being offered.
-5. Food availability: Keep listing quantities accurate and update availability when food is reserved or no longer available.
-6. Food handling: Handle and store food in accordance with applicable food safety and hygiene requirements.
-7. Allergen information: Provide known ingredient and allergen information where applicable. Customers should contact the merchant if they need clarification.
-
-3. Customer Responsibilities
-Customers using SecondPlate should:
-
-1. Read the food description, quantity, price, expiry information where provided, and pickup instructions before reserving.
-2. Inform the merchant of relevant food allergies or dietary concerns before collection when necessary.
-3. Follow any storage, handling, and consumption instructions provided by the merchant.
-4. Avoid consuming food that appears spoiled, contaminated, or otherwise unsafe.
-5. Report suspected unsafe food or misleading listings to SecondPlate's administrator.
-
-4. Food Listings and Safety Reports
-SecondPlate administrators may review reported listings and take appropriate action, including removing listings that appear unsafe or violate platform rules.
-
-Merchants are responsible for the food they prepare, handle, store, and offer. SecondPlate provides the platform for listing and reserving surplus food; a listing on the platform does not guarantee that food is suitable for every customer's dietary needs.
-
-5. Violations
-Users who repeatedly violate these rules may have their listings removed, their accounts suspended, or their access restricted, subject to review and applicable requirements.
-
-6. Agreement
-By registering for and using SecondPlate, users acknowledge these Food Safety Rules and agree to follow the requirements applicable to their role.''',
-                                      ),
+                              _policyLink(
+                                'SecondPlate Safety rules',
+                                'SecondPlate Food Safety Rules',
+                                _safetyRules,
+                                primaryColor,
                               ),
-
                               const TextSpan(text: ', '),
-
-                              // SELF-PICKUP GUIDELINES
-                              TextSpan(
-                                text: 'Self-Pickup Guidelines',
-                                style: TextStyle(
-                                  color: primaryColor,
-                                  fontWeight: FontWeight.bold,
-                                  decoration: TextDecoration.underline,
-                                ),
-                                recognizer: TapGestureRecognizer()
-                                  ..onTap = () => _showPolicyDialog(
-                                        context,
-                                        'SecondPlate Self-Pickup Guidelines',
-                                        '''1. Purpose
-SecondPlate operates on a self-pickup basis. Customers must collect reserved food directly from the merchant's stated pickup location within the specified pickup time window. SecondPlate does not provide a delivery service.
-
-2. Customer Responsibilities
-Customers must:
-
-1. Check pickup details: Review the merchant's pickup location, pickup start time, and pickup end time before confirming a reservation.
-2. Arrive on time: Collect the reserved food within the displayed pickup window.
-3. Show the QR pass: Present the valid reservation QR pass to the merchant during collection.
-4. Follow verification: Allow the merchant to scan and verify the QR pass before the food is handed over.
-5. Check reservation details: Confirm the food name and quantity associated with the reservation.
-6. Follow cancellation rules: Cancel reservations through SecondPlate within the permitted cancellation period, where cancellation is available.
-7. Contact the merchant: Contact the merchant or use the available support channel if there is a problem with collection.
-
-A QR pass is intended for the reservation shown in SecondPlate. Customers must not attempt to reuse a pass that has already been redeemed.
-
-3. Merchant Responsibilities
-Merchants must:
-
-1. Provide a clear and accurate pickup location and pickup time window.
-2. Prepare the reserved quantity for collection where possible.
-3. Check the reservation details and scan the customer's QR pass using SecondPlate's pickup verification feature.
-4. Confirm collection only after the correct reservation has been verified and the food has been handed over.
-5. Not accept an invalid, expired, or already-redeemed QR pass as proof of a valid collection.
-6. Keep reservation and collection statuses accurate in the system.
-
-4. QR Pass and Collection Status
-SecondPlate uses QR verification to help prevent duplicate or unauthorized collections.
-
-A reservation may have different statuses, such as pending, confirmed, collected, cancelled, or expired, depending on the implemented workflow.
-
-A successful QR scan should only allow collection when the reservation is eligible for pickup. Each valid pickup pass must not be redeemed more than once.
-
-5. Cancellations, Missed Pickups, and Refunds
-Customers may cancel reservations only according to the cancellation rules displayed in SecondPlate.
-
-Where applicable, cancelled reservations may return their portions to the available food stock. Refunds are subject to payment status, eligibility, and the system's implemented refund process.
-
-Customers who miss the pickup window should contact the merchant or administrator for assistance. A missed pickup does not automatically guarantee a refund or replacement.
-
-6. Collection Problems
-If a merchant cannot provide a confirmed reservation, or a customer encounters a pickup problem, the parties should contact each other or seek administrator assistance through the available support process.
-
-7. Agreement
-By registering for and using SecondPlate, customers and merchants acknowledge these Self-Pickup Guidelines and agree to follow the collection and verification procedures.''',
-                                      ),
+                              _policyLink(
+                                'Self-Pickup Guidelines',
+                                'SecondPlate Self-Pickup Guidelines',
+                                _selfPickup,
+                                primaryColor,
                               ),
-
                               const TextSpan(text: ', and '),
-
-                              // FOOD HYGIENE POLICY
-                              TextSpan(
-                                text: 'Food Hygiene Policy',
-                                style: TextStyle(
-                                  color: primaryColor,
-                                  fontWeight: FontWeight.bold,
-                                  decoration: TextDecoration.underline,
-                                ),
-                                recognizer: TapGestureRecognizer()
-                                  ..onTap = () => _showPolicyDialog(
-                                        context,
-                                        'SecondPlate Food Hygiene Policy',
-                                        '''1. Purpose
-This policy establishes basic hygiene expectations for surplus food offered through SecondPlate. It supports responsible food handling and helps users understand the importance of cleanliness, appropriate storage, and accurate food information.
-
-2. Merchant Hygiene Requirements
-Merchants are expected to:
-
-1. Maintain cleanliness: Keep food preparation, storage, packaging, and handling areas clean.
-2. Handle food safely: Follow appropriate hygiene practices when preparing, packaging, storing, and handing over food.
-3. Store food appropriately: Maintain suitable storage conditions for the type of food and follow applicable temperature-control requirements.
-4. Use suitable packaging: Package food in clean, appropriate containers that help protect it from contamination during collection.
-5. Provide accurate information: State the food description and relevant expiry or consumption information where applicable.
-6. Communicate allergens: Provide known allergen information when relevant and avoid making unsupported claims about allergen-free food.
-7. Avoid unsafe listings: Do not offer food that has been contaminated, stored improperly, or deemed unsuitable for consumption.
-8. Maintain required compliance: Follow applicable food safety laws, hygiene requirements, and any relevant licensing or certification conditions.
-
-3. Customer Hygiene Responsibilities
-Customers should:
-
-1. Collect food promptly within the stated pickup window.
-2. Keep collected food in suitable conditions and follow any storage or consumption instructions provided.
-3. Check the packaging and visible condition of food before accepting it.
-4. Ask the merchant about ingredients or allergens when necessary.
-5. Avoid consuming food that appears unsafe and report serious concerns to the merchant or SecondPlate administrator.
-
-4. Merchant Verification and Approval
-SecondPlate may require merchants to submit business information and relevant Halal or hygiene credentials where applicable as part of the merchant onboarding and approval process.
-
-Administrators may review submitted information and approve or reject merchant applications according to the platform's requirements.
-
-Platform approval is not a substitute for official food safety inspections, legal compliance, or certification by the relevant authorities.
-
-5. Reporting Hygiene Concerns
-Customers and merchants should report suspected contamination, unsafe handling, misleading food information, or other serious hygiene concerns to the SecondPlate administrator.
-
-The administrator may review the report, request further information, moderate the relevant listing, or restrict an account when appropriate.
-
-6. Policy Violations
-Failure to follow this policy may result in listing removal, account suspension, or other appropriate platform action. Serious concerns may also need to be referred to the relevant authorities.
-
-7. Agreement
-By registering for and using SecondPlate, users acknowledge this Food Hygiene Policy and agree to follow the requirements applicable to their role.''',
-                                      ),
+                              _policyLink(
+                                'Food Hygiene Policy',
+                                'SecondPlate Food Hygiene Policy',
+                                _foodHygiene,
+                                primaryColor,
                               ),
-
                               const TextSpan(text: '.'),
                             ],
                           ),
@@ -893,6 +846,45 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
     ];
   }
 
+  // Reusable PDF upload box
+  Widget _buildPdfUploadBox({
+    required String? fileName,
+    required VoidCallback onTap,
+    bool hasError = false,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        height: 56,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          border: Border.all(color: hasError ? Colors.red : Colors.grey),
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Expanded(
+              child: Text(
+                fileName ?? 'Upload PDF file',
+                style: TextStyle(
+                  color: fileName != null ? Colors.black : Colors.grey[600],
+                  fontSize: 12,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const Icon(
+              Icons.cloud_upload_outlined,
+              color: Colors.grey,
+              size: 20,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   // Merchant Fields with Validations & File Upload
   List<Widget> _buildMerchantFields(Color primaryColor) {
     return [
@@ -907,10 +899,11 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
           hintText: 'e.g. Warung Kandar Gate B UTeM',
           border: OutlineInputBorder(),
         ),
-        validator: (v) => v!.isEmpty ? 'Enter business name' : null,
+        validator: (v) => (v == null || v.isEmpty) ? 'Enter business name' : null,
       ),
       const SizedBox(height: 14),
       Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
             child: Column(
@@ -960,7 +953,8 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
                     hintText: '002984120-T',
                     border: OutlineInputBorder(),
                   ),
-                  validator: (v) => v!.isEmpty ? 'Enter SSM no' : null,
+                  validator: (v) =>
+                      (v == null || v.isEmpty) ? 'Enter SSM no' : null,
                 ),
               ],
             ),
@@ -969,76 +963,66 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
       ),
       const SizedBox(height: 14),
 
-      // JAKIM Halal Certificate File Upload
-      Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'JAKIM Halal Cert',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                InkWell(
-                  onTap: () async {
-                    FilePickerResult? result =
-                        await FilePicker.platform.pickFiles(
-                      type: FileType.custom,
-                      allowedExtensions: ['pdf'],
-                    );
-
-                    if (result != null) {
-                      setState(() {
-                        _jakimFileName = result.files.single.name;
-                      });
-                    }
-                  },
-                  child: Container(
-                    height: 56,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                    ),
-                    decoration: BoxDecoration(
-                      border: Border.all(color: Colors.grey),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            _jakimFileName ?? 'Upload PDF file',
-                            style: TextStyle(
-                              color: _jakimFileName != null
-                                  ? Colors.black
-                                  : Colors.grey[600],
-                              fontSize: 12,
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        const Icon(
-                          Icons.cloud_upload_outlined,
-                          color: Colors.grey,
-                          size: 20,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+      // JAKIM Halal Certificate (OPTIONAL)
+      const Text(
+        'JAKIM Halal Cert (optional)',
+        style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
       ),
+      const SizedBox(height: 6),
+      _buildPdfUploadBox(
+        fileName: _jakimFileName,
+        onTap: () async {
+          final result = await FilePicker.platform.pickFiles(
+            type: FileType.custom,
+            allowedExtensions: ['pdf'],
+            withData: true,
+          );
+          if (result != null) {
+            setState(() {
+              _jakimFileName = result.files.single.name;
+              _jakimBytes = result.files.single.bytes;
+            });
+          }
+        },
+      ),
+      const SizedBox(height: 14),
+
+      // Premises Hygiene Certificate (REQUIRED)
+      const Text(
+        'Premises Hygiene Certificate *',
+        style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+      ),
+      const SizedBox(height: 6),
+      _buildPdfUploadBox(
+        fileName: _hygieneFileName,
+        hasError: _hygieneError,
+        onTap: () async {
+          final result = await FilePicker.platform.pickFiles(
+            type: FileType.custom,
+            allowedExtensions: ['pdf'],
+            withData: true,
+          );
+          if (result != null) {
+            setState(() {
+              _hygieneFileName = result.files.single.name;
+              _hygieneBytes = result.files.single.bytes;
+              _hygieneError = false;
+            });
+          }
+        },
+      ),
+      if (_hygieneError)
+        const Padding(
+          padding: EdgeInsets.only(top: 6, left: 12),
+          child: Text(
+            'Hygiene certificate is required',
+            style: TextStyle(color: Colors.red, fontSize: 12),
+          ),
+        ),
 
       const SizedBox(height: 14),
       Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
             child: Column(
@@ -1054,12 +1038,13 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
                 const SizedBox(height: 6),
                 TextFormField(
                   controller: _merchantEmailController,
+                  keyboardType: TextInputType.emailAddress,
                   decoration: const InputDecoration(
                     hintText: 'merchant@gmail.com',
                     border: OutlineInputBorder(),
                   ),
                   validator: (v) =>
-                      v!.contains('@') ? null : 'Enter valid email',
+                      (v != null && v.contains('@')) ? null : 'Enter valid email',
                 ),
               ],
             ),
@@ -1079,6 +1064,7 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
                 const SizedBox(height: 6),
                 TextFormField(
                   controller: _merchantPhoneController,
+                  keyboardType: TextInputType.phone,
                   decoration: const InputDecoration(
                     hintText: '+60123456789',
                     border: OutlineInputBorder(),

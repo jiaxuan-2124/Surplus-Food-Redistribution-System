@@ -20,7 +20,8 @@ class AdminService {
   }
 
   /// Fetches all merchants live from Supabase.
-  /// Merges `public.users` (role='merchant') and `public.merchants` so all data is live.
+  /// Merges `public.users` (role='merchant'), `public.merchants` and
+  /// `public.merchant_documents` (uploaded certificate PDFs).
   static Future<List<Map<String, dynamic>>> fetchMerchants() async {
     try {
       // 1. Fetch all users whose role is merchant
@@ -37,9 +38,23 @@ class AdminService {
         debugPrint('Note: public.merchants select: $e');
       }
 
+      // 3. Fetch uploaded certificate files
+      List<dynamic> docsResp = [];
+      try {
+        docsResp = await _supabase.from('merchant_documents').select();
+      } catch (e) {
+        debugPrint('Note: public.merchant_documents select: $e');
+      }
+
       final Map<String, Map<String, dynamic>> merchantsByUserId = {
         for (var m in merchantsResp)
           if (m['user_id'] != null) m['user_id'].toString(): Map<String, dynamic>.from(m)
+      };
+
+      final Map<String, Map<String, dynamic>> docsByUserId = {
+        for (var d in docsResp)
+          if (d['user_id'] != null)
+            d['user_id'].toString(): Map<String, dynamic>.from(d)
       };
 
       final List<Map<String, dynamic>> result = [];
@@ -50,6 +65,7 @@ class AdminService {
         }
         final userId = u['user_id']?.toString() ?? '';
         final mData = merchantsByUserId[userId] ?? {};
+        final docs = docsByUserId[userId] ?? {};
         final extra = _parseDescription(mData['business_description']);
 
         final businessName = (mData['business_name'] ??
@@ -71,14 +87,8 @@ class AdminService {
         final ssmNo = (extra['ssm_number'] ??
                 mData['ssm_number'] ??
                 u['ssm_number'] ??
-                '002891942-T')
+                'Not provided')
             .toString();
-        final halalCert = (extra['halal_status'] ??
-                mData['halal_status'] ??
-                u['halal_status'] ??
-                'JAKIM.700-2/3/1 042-08/2024')
-            .toString();
-        final hygieneGrade = (mData['hygiene_grade'] ?? 'Grade A').toString();
         final approvalStatus = (mData['approval_status'] ?? 'pending').toString().toLowerCase();
         final rawNote = (extra['note'] ?? mData['note'] ?? '').toString().trim();
 
@@ -88,8 +98,8 @@ class AdminService {
           'owner_name': ownerName,
           'campus_hub': campusHub,
           'ssm_number': ssmNo,
-          'halal_status': halalCert,
-          'hygiene_grade': hygieneGrade,
+          'halal_path': docs['halal_cert_path'],
+          'hygiene_path': docs['hygiene_cert_path'],
           'approval_status': approvalStatus, // 'pending', 'approved', 'rejected'
           'note': rawNote.isNotEmpty
               ? rawNote
@@ -101,6 +111,18 @@ class AdminService {
     } catch (e) {
       debugPrint('Error fetching merchants: $e');
       return [];
+    }
+  }
+
+  /// Creates a temporary link (5 minutes) so the admin can open a private PDF.
+  static Future<String?> getCertificateUrl(String path) async {
+    try {
+      return await _supabase.storage
+          .from('merchant-docs')
+          .createSignedUrl(path, 300);
+    } catch (e) {
+      debugPrint('Error creating certificate link: $e');
+      return null;
     }
   }
 
@@ -279,4 +301,3 @@ class AdminService {
     }
   }
 }
-

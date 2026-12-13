@@ -6,6 +6,7 @@ import 'features/auth/screens/login_screen.dart';          // Import your LoginS
 import 'features/food_listing/screens/customer_home_screen.dart';
 import 'features/food_listing/screens/merchant_dashboard_screen.dart';
 import 'features/food_listing/screens/admin_listing_moderation_screen.dart';
+import 'features/pickup_qr/services/pickup_reminder_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -17,6 +18,7 @@ Future<void> main() async {
   );
 
   debugPrint('Supabase initialized successfully.');
+  await PickupReminderService.init();
   runApp(const SurplusFoodApp());
 }
 

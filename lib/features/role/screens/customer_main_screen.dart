@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../widgets/nav_icons.dart';
 import 'customer_profile_screen.dart';
 import '../../food_listing/screens/customer_home_screen.dart';
+import '../../reservation/screens/customer_passes_screen.dart';
 
 /// Customer shell (Figma row 1): Explore | My Passes | Impact | Profile.
 class CustomerMainScreen extends StatefulWidget {
@@ -18,11 +19,7 @@ class _CustomerMainScreenState extends State<CustomerMainScreen> {
 
   static const List<Widget> _tabs = [
     CustomerHomeScreen(),
-    _PlaceholderTab(
-      title: 'My Passes',
-      icon: Icons.qr_code_2,
-      note: 'Collection passes',
-    ),
+    CustomerPassesScreen(),
     _PlaceholderTab(
       title: 'Impact',
       icon: Icons.eco_outlined,
