@@ -73,14 +73,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.1.3"
-  code_assets:
-    dependency: transitive
-    description:
-      name: code_assets
-      sha256: "1ef22a0be3af9370bd9481ac76db114db92bfe75d5ca2b2d7bc911764478a4d9"
-      url: "https://pub.dev"
-    source: hosted
-    version: "2.2.0"
   collection:
     dependency: transitive
     description:
@@ -125,17 +117,10 @@ packages:
     dependency: transitive
     description:
       name: cupertino_ui
-<<<<<<< HEAD
-      sha256: "97e193a476a8aae209594f9378dfffe4912ab9a4fe9616a8caacdcb788a8133f"
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.1.8"
-=======
       sha256: "8e14acc2817ff469b925b0e275ab85ecc6c769621360dd0af1331c47f916e247"
       url: "https://pub.dev"
     source: hosted
     version: "1.1.3"
->>>>>>> origin/main
   dart_jsonwebtoken:
     dependency: transitive
     description:
@@ -296,25 +281,18 @@ packages:
     dependency: transitive
     description:
       name: functions_client
-      sha256: c1f35999ca87c3e88be50543bcc8004a1c1f1838a357f2051d4a641ecea1ecdb
+      sha256: "931e822688d2e97867b2300e2fdbb08c9db73f8653fc83efc7a259d2e0cca769"
       url: "https://pub.dev"
     source: hosted
-    version: "2.7.2"
+    version: "2.7.1"
   go_router:
     dependency: "direct main"
     description:
       name: go_router
-<<<<<<< HEAD
-      sha256: b86ef3b76bdc2d22b8080d8e09218d22f636150b55eacf45dd203a94113b190a
-      url: "https://pub.dev"
-    source: hosted
-    version: "18.2.0"
-=======
       sha256: "8b05bc90a4f8f8d579db351e2bd6bac566813e12953494dc2a9d7461e7c6dbe7"
       url: "https://pub.dev"
     source: hosted
     version: "18.1.0"
->>>>>>> origin/main
   gotrue:
     dependency: transitive
     description:
@@ -323,14 +301,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.27.3"
-  hooks:
-    dependency: transitive
-    description:
-      name: hooks
-      sha256: eaac480a35ec0814146c2c48d96aaa829e0e44a7662c88ae84c9edf4bc35651f
-      url: "https://pub.dev"
-    source: hosted
-    version: "2.2.0"
   http:
     dependency: transitive
     description:
@@ -495,17 +465,10 @@ packages:
     dependency: transitive
     description:
       name: material_ui
-<<<<<<< HEAD
-      sha256: a18af9f26adffed477925df0217e9a34e0ec932c5a67cc5588a7fa1e21e1cad7
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.13.0"
-=======
       sha256: "27ea1af251a79728ee63068417f2ab469d294931a9bb8366ba8b85b0ef839060"
       url: "https://pub.dev"
     source: hosted
     version: "1.7.0"
->>>>>>> origin/main
   meta:
     dependency: transitive
     description:
@@ -522,21 +485,8 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.1.0"
-<<<<<<< HEAD
-  objective_c:
-    dependency: transitive
-    description:
-      name: objective_c
-      sha256: c965d264fd4b0b4dd402dce9d049b70656bf98d3ca108b9bc55d2544ceadbe5e
-      url: "https://pub.dev"
-    source: hosted
-    version: "9.6.4"
-  package_config:
-    dependency: transitive
-=======
   mobile_scanner:
     dependency: "direct main"
->>>>>>> origin/main
     description:
       name: mobile_scanner
       sha256: "0b466a0a8a211b366c2e87f3345715faef9b6011c7147556ad22f37de6ba3173"
@@ -619,20 +569,9 @@ packages:
     dependency: transitive
     description:
       name: postgrest
-      sha256: f1266a1222edcd4f63951e979c788bd5d5598c8f31a9d1ee9c27a101e8e799bd
+      sha256: b7f957273ba6a1c26cefa987ac524f4138e9ab7542fbb9e6abdfddacb9895a21
       url: "https://pub.dev"
     source: hosted
-<<<<<<< HEAD
-    version: "2.9.2"
-  pub_semver:
-    dependency: transitive
-    description:
-      name: pub_semver
-      sha256: "261236774e8b1d69cfc6b9eabbc96c40f25e7a2d6b171f3385d4f65d5734fb24"
-      url: "https://pub.dev"
-    source: hosted
-    version: "2.2.1"
-=======
     version: "2.9.1"
   qr:
     dependency: transitive
@@ -650,7 +589,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "4.1.0"
->>>>>>> origin/main
   realtime_client:
     dependency: transitive
     description:
@@ -659,14 +597,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.13.2"
-  record_use:
-    dependency: transitive
-    description:
-      name: record_use
-      sha256: "1cb8564af8d43b464294411db9217f5ec04891c6f22ee2c32d73ae05e88a6bd2"
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.1.1"
   riverpod:
     dependency: transitive
     description:
@@ -695,10 +625,10 @@ packages:
     dependency: transitive
     description:
       name: shared_preferences_foundation
-      sha256: "89435cb71ecb1ad1bf29ef73a381f871a06f433d4182b7e2ba7243b02b2c544b"
+      sha256: "2ec3934efa51e46117f23031cc141b8fc878e8525b94ec1ea4f7f586cf1b47ea"
       url: "https://pub.dev"
     source: hosted
-    version: "2.6.2"
+    version: "2.5.7"
   shared_preferences_linux:
     dependency: transitive
     description:
@@ -788,10 +718,10 @@ packages:
     dependency: transitive
     description:
       name: supabase
-      sha256: c8ecf972d446f45aaf9431920d8d55e6b404d40a6b0a94549665585ac0cf6fd6
+      sha256: "123fe08792b24e5e7c4b9a01145de8e95ebaa9183cd5f3c9d48dd2ff890f28a6"
       url: "https://pub.dev"
     source: hosted
-    version: "2.16.6"
+    version: "2.16.5"
   supabase_common:
     dependency: transitive
     description:
@@ -804,10 +734,10 @@ packages:
     dependency: "direct main"
     description:
       name: supabase_flutter
-      sha256: f2a0ff65de991c69c1c9a9966aa6c6b358cc543733774dad8c61cf9fdd586af5
+      sha256: "48bbde226e68bdb293020859a1bfa42d0f3bd2239992fba0ec4f9194cbb842e6"
       url: "https://pub.dev"
     source: hosted
-    version: "2.18.4"
+    version: "2.18.3"
   term_glyph:
     dependency: transitive
     description:
@@ -900,18 +830,18 @@ packages:
     dependency: transitive
     description:
       name: url_launcher_windows
-      sha256: "6c8c27735f7fe778dce3d6e534d3b480ca58ad82432514c9d8c43bf94290e665"
+      sha256: "6c5ad3f22cd4c38e089b81963b3cd7bb83b111b2df5dce008bb066162f42e429"
       url: "https://pub.dev"
     source: hosted
-    version: "3.1.7"
+    version: "3.1.6"
   uuid:
     dependency: transitive
     description:
       name: uuid
-      sha256: "83dbef912bd344d484f1fabbde8e38e83c81b1a78d77f15d22017325e12ba013"
+      sha256: "9b129329f58692f6e6578329498a8fe9fbe98f090beb764ffbb8ee2eadd01dcd"
       url: "https://pub.dev"
     source: hosted
-    version: "4.7.0"
+    version: "4.6.0"
   vector_math:
     dependency: transitive
     description:
@@ -968,16 +898,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.1.0"
-<<<<<<< HEAD
-  yaml:
-    dependency: transitive
-    description:
-      name: yaml
-      sha256: f67cdd8e07d3c6329146aaef1ba043542b3134c12489f553ca9a7435d1068aea
-      url: "https://pub.dev"
-    source: hosted
-    version: "3.1.4"
-=======
   xml:
     dependency: transitive
     description:
@@ -986,15 +906,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "7.1.0"
->>>>>>> origin/main
   yet_another_json_isolate:
     dependency: transitive
     description:
       name: yet_another_json_isolate
-      sha256: f0d2984665cebe98832b0a1de9ad54835f1eff12907981e944a85bde18a94d6c
+      sha256: eaa26beb5990b25a49d942374fd5a0c5aa67a837e03b14b4c26134aaa1ed01a9
       url: "https://pub.dev"
     source: hosted
-    version: "2.1.2"
+    version: "2.1.1"
 sdks:
   dart: ">=3.14.0 <4.0.0"
   flutter: ">=3.47.0"

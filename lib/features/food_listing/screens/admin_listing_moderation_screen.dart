@@ -3,6 +3,7 @@ import '../models/food_listing.dart';
 import '../services/listing_service.dart';
 import '../widgets/status_chip.dart';
 
+/// Admin moderation: browse/search all live listings and delete inappropriate ones.
 class AdminListingModerationScreen extends StatefulWidget {
   const AdminListingModerationScreen({super.key});
 
