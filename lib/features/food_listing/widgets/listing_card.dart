@@ -7,7 +7,15 @@ class ListingCard extends StatelessWidget {
   final FoodListing listing;
   final VoidCallback onTap;
 
-  const ListingCard({super.key, required this.listing, required this.onTap});
+  /// No portions left: the card is faded and shows a "Sold out" badge.
+  final bool soldOut;
+
+  const ListingCard({
+    super.key,
+    required this.listing,
+    required this.onTap,
+    this.soldOut = false,
+  });
 
   static const _orange = Color(0xFFD97706);
 
@@ -36,7 +44,7 @@ class ListingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = listing;
-    return Padding(
+    final card = Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Material(
         color: Colors.white,
@@ -188,6 +196,28 @@ class ListingCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+    if (!soldOut) return card;
+    return Stack(
+      children: [
+        Opacity(opacity: 0.45, child: card),
+        Positioned(
+          right: 12,
+          top: 12,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFEE2E2),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: const Text('Sold out',
+                style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFFB91C1C))),
+          ),
+        ),
+      ],
     );
   }
 }
