@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'features/auth/screens/welcome_screen.dart';
-import 'features/auth/screens/login_screen.dart';          // Import your LoginScreen
+import 'features/auth/screens/google_sign_in.dart'; // CompleteProfileScreen
+import 'features/role/services/role_service.dart';
 
 import 'features/food_listing/screens/customer_home_screen.dart';
 import 'features/food_listing/screens/merchant_dashboard_screen.dart';
@@ -74,13 +75,126 @@ class _SurplusFoodAppState extends State<SurplusFoodApp> {
         colorSchemeSeed: const Color(0xFF1B5E37),
         useMaterial3: true,
       ),
-      home: const WelcomeScreen(),
+      // CHANGED: decide the first screen from the saved login
+      home: const StartupGate(),
       // ADDED: named routes so any screen can open the food listing screens
       routes: {
         '/customer-home': (_) => const CustomerHomeScreen(),
         '/merchant-dashboard': (_) => const MerchantDashboardScreen(),
         '/admin-listings': (_) => const AdminListingModerationScreen(),
       },
+    );
+  }
+}
+
+/// Runs once when the app opens and decides where to go:
+///  1. no saved login                      -> Welcome page
+///  2. user deleted in Supabase            -> sign out, Welcome page
+///  3. account suspended / profile missing -> sign out, Welcome + message
+///  4. everything fine                     -> the user's home screen
+/// If the phone is offline, the saved login is trusted so the app still opens.
+class StartupGate extends StatefulWidget {
+  const StartupGate({super.key});
+
+  @override
+  State<StartupGate> createState() => _StartupGateState();
+}
+
+class _StartupGateState extends State<StartupGate> {
+  bool _showWelcome = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _check();
+  }
+
+  void _goWelcome({String? message}) {
+    if (!mounted) return;
+    setState(() => _showWelcome = true);
+    if (message != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(message),
+              backgroundColor: Colors.red.shade700,
+            ),
+          );
+      });
+    }
+  }
+
+  Future<void> _check() async {
+    final auth = Supabase.instance.client.auth;
+
+    // 1. No saved login
+    if (auth.currentSession == null) {
+      _goWelcome();
+      return;
+    }
+
+    // 2. Does the user still exist in Supabase?
+    try {
+      await auth.getUser();
+    } on AuthRetryableFetchException {
+      // Offline: trust the saved login and carry on.
+    } on AuthException {
+      await auth.signOut();
+      _goWelcome();
+      return;
+    } catch (_) {
+      // Any other network problem: carry on.
+    }
+
+    final user = auth.currentUser;
+    if (user == null) {
+      _goWelcome();
+      return;
+    }
+
+    // Social login users who have not finished their profile yet
+    final hasRole = user.userMetadata?['role'] != null;
+    if (!hasRole) {
+      if (!mounted) return;
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => const CompleteProfileScreen()),
+        (route) => false,
+      );
+      return;
+    }
+
+    // 3. Suspended (or profile missing)?
+    try {
+      if (await RoleService.isAccountDeactivated()) {
+        final reason = await RoleService.getLatestSuspensionReason();
+        await auth.signOut();
+        _goWelcome(
+          message: (reason != null && reason.isNotEmpty)
+              ? 'Account suspended: $reason. Please contact the administrator.'
+              : 'This account has been suspended. Please contact the administrator.',
+        );
+        return;
+      }
+    } catch (_) {
+      // Could not check (offline): carry on.
+    }
+
+    // 4. All good: go to the user's home screen
+    if (!mounted) return;
+    RoleService.navigateToRoleHome(context, openProfile: false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_showWelcome) return const WelcomeScreen();
+    // Short loading screen while the checks run
+    return const Scaffold(
+      backgroundColor: Color(0xFF0F3822),
+      body: Center(child: CircularProgressIndicator(color: Colors.white)),
     );
   }
 }

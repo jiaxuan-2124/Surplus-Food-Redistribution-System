@@ -7,11 +7,12 @@ import 'card_payment_screen.dart';
 import 'ewallet_pin_screen.dart';
 import 'fpx_bank_screen.dart';
 import 'payment_receipt_screen.dart';
+import '../widgets/payment_countdown_bar.dart';
 
 enum _MethodType { fpx, ewallet, card }
 
 /// Checkout screen handed off from the Reservation module.
-/// Displays Order Summary, 10-minute payment countdown, and simulated payment
+/// Displays Order Summary, payment countdown, and simulated payment
 /// methods (FPX Online Banking, e-Wallet, Debit/Credit Card — no cash).
 class CheckoutScreen extends StatefulWidget {
   final Reservation reservation;
@@ -32,6 +33,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   _MethodType _selectedMethod = _MethodType.fpx;
   Timer? _tick;
   bool _busy = false;
+  bool _released = false;
 
   Reservation get r => widget.reservation;
 
@@ -40,6 +42,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     super.initState();
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
+      // Payment time is over: ask the database to give the stock back.
+      if (_timeUp && !_released) {
+        _released = true;
+        _reservationSvc.releaseExpired();
+      }
     });
   }
 
@@ -50,14 +57,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   }
 
   bool get _timeUp => DateTime.now().isAfter(r.paymentDeadline);
-
-  String get _countdown {
-    final left = r.paymentDeadline.difference(DateTime.now());
-    if (left.isNegative) return '00:00';
-    final m = left.inMinutes.toString().padLeft(2, '0');
-    final s = (left.inSeconds % 60).toString().padLeft(2, '0');
-    return '$m:$s';
-  }
 
   double get _unitPrice => r.quantity > 0 ? r.totalPrice / r.quantity : r.totalPrice;
 
@@ -290,6 +289,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF6F8F7),
       appBar: AppBar(
+        bottom: PaymentCountdownBar.forAppBar(r.paymentDeadline),
         backgroundColor: Colors.white,
         elevation: 0.5,
         leading: IconButton(
@@ -313,46 +313,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
                   children: [
-                    // 10-minute payment deadline countdown banner
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 11,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _timeUp
-                            ? Colors.red.shade50
-                            : const Color(0xFFFEF3C7),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.timer_outlined,
-                            size: 20,
-                            color: _timeUp
-                                ? Colors.red.shade700
-                                : const Color(0xFF92400E),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              _timeUp
-                                  ? 'Payment time expired. This reservation will be released.'
-                                  : 'Complete payment within $_countdown to keep your food.',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: _timeUp
-                                    ? Colors.red.shade700
-                                    : const Color(0xFF92400E),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 18),
 
                     // ORDER SUMMARY
                     const Text(

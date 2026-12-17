@@ -14,7 +14,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
   final _fullNameController = TextEditingController();
   final _phoneController = TextEditingController();
   String _selectedCampusHub = 'UTeM Kampus Induk (Durian Tunggal)';
-  bool _halalOnly = true;
 
   String _email = '';
   String _userInitials = 'CU';
@@ -44,7 +43,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
     final fullName = (profile['full_name'] ?? profile['name'] ?? 'SecondPlate Student').toString();
     final phone = (profile['phone'] ?? profile['phone_number'] ?? '').toString();
     final hub = (profile['campus_hub'] ?? '').toString();
-    final halal = profile['halal_only'] ?? true;
     final email = (profile['email'] ?? '').toString();
 
     String initials = 'CU';
@@ -64,7 +62,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
         if (_campusHubs.contains(hub)) {
           _selectedCampusHub = hub;
         }
-        _halalOnly = halal is bool ? halal : true;
         _email = email;
         _userInitials = initials;
         _isLoading = false;
@@ -81,7 +78,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
         fullName: _fullNameController.text.trim(),
         phone: _phoneController.text.trim(),
         campusHub: _selectedCampusHub,
-        halalOnly: _halalOnly,
       );
 
       if (mounted) {
@@ -295,46 +291,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                     ),
                     const SizedBox(height: 20),
 
-                    // Halal Filter Preference
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: Colors.grey.shade200),
-                      ),
-                      child: Row(
-                        children: [
-                          Checkbox(
-                            value: _halalOnly,
-                            activeColor: primaryColor,
-                            onChanged: (val) =>
-                                setState(() => _halalOnly = val ?? true),
-                          ),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  'Show Halal Certified Only',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                                Text(
-                                  'Filter out vendors without JAKIM or campus halal registration',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: Colors.grey.shade600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
                     const SizedBox(height: 28),
 
                     // Save Preferences Button
@@ -393,4 +349,3 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
     );
   }
 }
-

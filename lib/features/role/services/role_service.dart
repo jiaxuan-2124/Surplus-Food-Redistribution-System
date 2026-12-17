@@ -320,7 +320,6 @@ class RoleService {
     required String fullName,
     required String phone,
     required String campusHub,
-    required bool halalOnly,
   }) async {
     await _supabase.auth.updateUser(
       UserAttributes(
@@ -328,7 +327,6 @@ class RoleService {
           'full_name': fullName,
           'phone': phone,
           'campus_hub': campusHub,
-          'halal_only': halalOnly,
         },
       ),
     );
