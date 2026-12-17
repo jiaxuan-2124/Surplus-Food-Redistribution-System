@@ -265,9 +265,26 @@ class RegisterScreenState extends State<RegisterScreen> {
     } catch (e) {
       if (!mounted) return;
 
+      // Keep the real error in the debug console, show a friendly one to the user.
+      debugPrint('Sign up error: $e');
+      final raw = e.toString().toLowerCase();
+
+      String message = 'Sign up failed. Please try again.';
+      if (raw.contains('user_already_exists') ||
+          raw.contains('already registered')) {
+        message = 'This email is already registered. Please sign in instead.';
+      } else if (raw.contains('rate limit') ||
+          raw.contains('over_email_send_rate_limit')) {
+        message = 'Too many attempts. Please wait a moment and try again.';
+      } else if (raw.contains('socketexception') ||
+          raw.contains('failed host lookup') ||
+          raw.contains('network')) {
+        message = 'No internet connection. Please check it and try again.';
+      }
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Error: ${e.toString()}'),
+          content: Text(message),
           backgroundColor: Colors.red,
         ),
       );
@@ -850,6 +867,7 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
   Widget _buildPdfUploadBox({
     required String? fileName,
     required VoidCallback onTap,
+    VoidCallback? onClear,
     bool hasError = false,
   }) {
     return InkWell(
@@ -874,11 +892,21 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            const Icon(
-              Icons.cloud_upload_outlined,
-              color: Colors.grey,
-              size: 20,
-            ),
+            if (fileName != null && onClear != null)
+              InkWell(
+                onTap: onClear,
+                customBorder: const CircleBorder(),
+                child: const Padding(
+                  padding: EdgeInsets.all(6),
+                  child: Icon(Icons.close, color: Colors.red, size: 20),
+                ),
+              )
+            else
+              const Icon(
+                Icons.cloud_upload_outlined,
+                color: Colors.grey,
+                size: 20,
+              ),
           ],
         ),
       ),
@@ -971,6 +999,10 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
       const SizedBox(height: 6),
       _buildPdfUploadBox(
         fileName: _jakimFileName,
+        onClear: () => setState(() {
+          _jakimFileName = null;
+          _jakimBytes = null;
+        }),
         onTap: () async {
           final result = await FilePicker.platform.pickFiles(
             type: FileType.custom,
@@ -996,6 +1028,10 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
       _buildPdfUploadBox(
         fileName: _hygieneFileName,
         hasError: _hygieneError,
+        onClear: () => setState(() {
+          _hygieneFileName = null;
+          _hygieneBytes = null;
+        }),
         onTap: () async {
           final result = await FilePicker.platform.pickFiles(
             type: FileType.custom,

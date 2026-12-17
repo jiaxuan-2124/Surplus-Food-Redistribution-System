@@ -43,6 +43,7 @@ class _CustomerPassesScreenState extends State<CustomerPassesScreen> {
 
   StreamSubscription<List<Map<String, dynamic>>>? _sub;
   Timer? _tick;
+  int _ticks = 0;
 
   @override
   void initState() {
@@ -53,9 +54,18 @@ class _CustomerPassesScreenState extends State<CustomerPassesScreen> {
       (_) => _load(),
       onError: (_) {},
     );
-    // Re-check pickup times (a pass becomes Expired when its window ends).
-    _tick = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (mounted) setState(() {});
+    // Every second: refresh the payment countdown (only while a reservation
+    // is waiting for payment). Every 30 s: re-check pickup times (a pass
+    // becomes Expired when its window ends). When a payment time is over,
+    // ask the database to give the stock back.
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      _ticks++;
+      final waiting = _items.any((r) => r.isAwaitingPayment);
+      if (waiting || _ticks % 30 == 0) setState(() {});
+      final overdue = _items.any(
+          (r) => r.status == 'pending' && DateTime.now().isAfter(r.paymentDeadline));
+      if (overdue && _ticks % 3 == 0) _svc.releaseExpired();
     });
   }
 

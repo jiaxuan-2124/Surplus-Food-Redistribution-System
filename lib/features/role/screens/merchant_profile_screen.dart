@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../services/admin_service.dart';
 import '../services/role_service.dart';
 
 class MerchantProfileScreen extends StatefulWidget {
@@ -14,6 +17,10 @@ class _MerchantProfileScreenState extends State<MerchantProfileScreen> {
   String _approvalStatus = 'pending';
   bool _isLoading = true;
 
+  // Paths of the certificate PDFs the merchant uploaded (null = not uploaded)
+  String? _halalPath;
+  String? _hygienePath;
+
   @override
   void initState() {
     super.initState();
@@ -23,12 +30,59 @@ class _MerchantProfileScreenState extends State<MerchantProfileScreen> {
   Future<void> _loadProfile() async {
     final profile = await RoleService.getUserProfile();
     final status = await RoleService.getMerchantApprovalStatus();
+
+    // The certificate files saved at sign-up (public.merchant_documents)
+    String? halalPath;
+    String? hygienePath;
+    try {
+      final uid = Supabase.instance.client.auth.currentUser?.id;
+      if (uid != null) {
+        final docs = await Supabase.instance.client
+            .from('merchant_documents')
+            .select()
+            .eq('user_id', uid)
+            .maybeSingle();
+        halalPath = docs?['halal_cert_path'] as String?;
+        hygienePath = docs?['hygiene_cert_path'] as String?;
+      }
+    } catch (e) {
+      debugPrint('Could not load certificate files: $e');
+    }
+
     if (mounted) {
       setState(() {
         _profile = profile;
         _approvalStatus = status;
+        _halalPath = (halalPath != null && halalPath.isNotEmpty) ? halalPath : null;
+        _hygienePath =
+            (hygienePath != null && hygienePath.isNotEmpty) ? hygienePath : null;
         _isLoading = false;
       });
+    }
+  }
+
+  /// Opens a certificate PDF in the phone's browser / PDF app
+  /// (temporary private link, valid for 5 minutes).
+  Future<void> _openCertificate(String path) async {
+    final url = await AdminService.getCertificateUrl(path);
+    var opened = false;
+    if (url != null) {
+      try {
+        opened = await launchUrl(
+          Uri.parse(url),
+          mode: LaunchMode.externalApplication,
+        );
+      } catch (_) {}
+    }
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Could not open the file. Please try again.'),
+            backgroundColor: Colors.red,
+          ),
+        );
     }
   }
 
@@ -49,12 +103,12 @@ class _MerchantProfileScreenState extends State<MerchantProfileScreen> {
     final ssmNo =
         (_profile['ssm_number'] ?? _profile['ssm_no'] ?? '002981842-T')
             .toString();
-    final halalStatus = (_profile['halal_status'] ?? 'JAKIM Verified')
-        .toString();
+    // File names the merchant chose at sign-up (stored with the account)
+    final halalFileName = (_profile['halal_status'] ?? '').toString().trim();
+    final hygieneFileName = (_profile['hygiene_cert'] ?? '').toString().trim();
     final phone =
-        (_profile['phone'] ?? _profile['phone_number'] ?? '+60 12-345 6789')
-            .toString();
-    final email = (_profile['email'] ?? 'merchant@gmail.com').toString();
+        (_profile['phone'] ?? _profile['phone_number'] ?? '').toString().trim();
+    final email = (_profile['email'] ?? '').toString().trim();
 
     return Scaffold(
       backgroundColor: const Color(0xFFF9F9F9),
@@ -194,40 +248,20 @@ class _MerchantProfileScreenState extends State<MerchantProfileScreen> {
                         const Divider(height: 24),
                         _buildInfoRow('SSM Business No:', ssmNo),
                         const SizedBox(height: 10),
-                        _buildInfoRow(
+                        _buildFileRow(
                           'JAKIM Halal Cert:',
-                          halalStatus.isNotEmpty
-                              ? halalStatus
-                              : 'Verified Partner',
-                          trailingBadge: 'Download PDF',
+                          _halalPath,
+                          halalFileName.isNotEmpty ? halalFileName : 'halal.pdf',
                         ),
                         const SizedBox(height: 10),
-                        _buildInfoRow(
-                          'Premise Hygiene Grade:',
-                          'Grade A',
-                          highlightBadge: true,
+                        _buildFileRow(
+                          'Premises Hygiene Cert:',
+                          _hygienePath,
+                          hygieneFileName.isNotEmpty
+                              ? hygieneFileName
+                              : 'hygiene.pdf',
                         ),
                         const Divider(height: 24),
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.location_on_outlined,
-                              size: 16,
-                              color: Colors.grey,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'Ground Floor, FTMK Faculty Complex, UTeM',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Colors.grey.shade700,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
                         Row(
                           children: [
                             const Icon(
@@ -237,7 +271,7 @@ class _MerchantProfileScreenState extends State<MerchantProfileScreen> {
                             ),
                             const SizedBox(width: 8),
                             Text(
-                              phone,
+                              phone.isNotEmpty ? phone : 'Not provided',
                               style: TextStyle(
                                 fontSize: 12,
                                 color: Colors.grey.shade700,
@@ -255,7 +289,7 @@ class _MerchantProfileScreenState extends State<MerchantProfileScreen> {
                             ),
                             const SizedBox(width: 8),
                             Text(
-                              email,
+                              email.isNotEmpty ? email : 'Not provided',
                               style: TextStyle(
                                 fontSize: 12,
                                 color: Colors.grey.shade700,
@@ -337,6 +371,65 @@ class _MerchantProfileScreenState extends State<MerchantProfileScreen> {
                 ],
               ),
             ),
+    );
+  }
+
+  /// A certificate row: file name + a View button, or "Not provided".
+  Widget _buildFileRow(String label, String? path, String fileName) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          label,
+          style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+        ),
+        const SizedBox(width: 12),
+        if (path == null)
+          Text(
+            'Not provided',
+            style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
+          )
+        else
+          Flexible(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                Flexible(
+                  child: Text(
+                    fileName,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                InkWell(
+                  borderRadius: BorderRadius.circular(6),
+                  onTap: () => _openCertificate(path),
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: Colors.blue.shade50,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: Colors.blue.shade200),
+                    ),
+                    child: Text(
+                      'View',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.blue.shade700,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 
