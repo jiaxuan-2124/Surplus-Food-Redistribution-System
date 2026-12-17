@@ -129,6 +129,7 @@ class Reservation {
   bool get inHistory =>
       status == 'completed' ||
       status == 'expired' ||
+      status == 'missed' ||
       // Unpaid and out of time: shown as Expired at once, without waiting for
       // the database job to change the status.
       (status == 'pending' && !isAwaitingPayment) ||
@@ -198,7 +199,9 @@ class Reservation {
       ? 'Free'
       : isRefunded
           ? 'Refunded'
-          : (status == 'confirmed' || status == 'completed')
+          : (status == 'confirmed' ||
+                  status == 'completed' ||
+                  status == 'missed')
           ? 'Paid'
           : 'Unpaid';
 

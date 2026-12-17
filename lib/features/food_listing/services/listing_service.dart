@@ -106,7 +106,10 @@ class ListingService {
       .from('reservations')
       .stream(primaryKey: ['reservation_id'])
       .map((rows) => rows
-      .where((r) => r['reservation_status'] != 'cancelled')
+      .where((r) =>
+          r['reservation_status'] == 'confirmed' ||
+          r['reservation_status'] == 'completed' ||
+          r['reservation_status'] == 'missed')
       .fold<double>(
       0, (sum, r) => sum + ((r['total_price'] as num?)?.toDouble() ?? 0)));
 
