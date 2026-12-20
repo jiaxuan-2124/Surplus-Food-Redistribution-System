@@ -48,3 +48,4 @@ app.*.map.json
 .widget_preview/
 
 supabase_config.json
+admin_portal/config.js
