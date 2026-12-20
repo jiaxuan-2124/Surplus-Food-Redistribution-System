@@ -7,11 +7,9 @@ import 'package:flutter/material.dart';
 
 import '../../auth/screens/login_screen.dart';
 import '../services/role_service.dart';
+import '../../auth/utils/phone_utils.dart';
 
-/// Shown to merchants who are waiting for approval ('pending'), rejected ('rejected'),
-/// or newly approved while waiting ('approved' -> prompts re-login).
 class MerchantPendingScreen extends StatefulWidget {
-  /// 'pending', 'rejected', or 'approved'
   final String status;
   const MerchantPendingScreen({super.key, required this.status});
 
@@ -95,12 +93,12 @@ class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
       text: (extraDesc['ssm_number'] ?? profile['ssm_number'] ?? '').toString(),
     );
     final phoneCtrl = TextEditingController(
-      text:
+      text: phoneWithoutCode(
           (extraDesc['phone'] ??
                   profile['phone_number'] ??
                   profile['phone'] ??
                   '')
-              .toString(),
+              .toString()),
     );
 
     String? jakimFileName =
@@ -184,7 +182,6 @@ class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
                       ),
                       const SizedBox(height: 18),
 
-                      // 1. Premise / Business Name
                       const Text(
                         'Premise / Business Name *',
                         style: TextStyle(
@@ -205,7 +202,6 @@ class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
                       ),
                       const SizedBox(height: 14),
 
-                      // 2. Owner / PIC Name & SSM Business No.
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -272,7 +268,6 @@ class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
                       ),
                       const SizedBox(height: 14),
 
-                      // 3. JAKIM Halal Cert (optional) + Phone
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -374,20 +369,20 @@ class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
                                 TextFormField(
                                   controller: phoneCtrl,
                                   keyboardType: TextInputType.phone,
+                                  inputFormatters: myPhoneInputFormatters,
                                   decoration: const InputDecoration(
-                                    hintText: '+60123456789',
+                                    prefixIcon: Padding(
+                                      padding: EdgeInsets.fromLTRB(12, 0, 4, 0),
+                                      child: Center(
+                                        widthFactor: 1,
+                                        child: Text('+60', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
+                                      ),
+                                    ),
+                                    prefixIconConstraints: BoxConstraints(minWidth: 0, minHeight: 0),
+                                    hintText: '123456789',
                                     border: OutlineInputBorder(),
                                   ),
-                                  validator: (v) {
-                                    if (v == null || v.trim().isEmpty) {
-                                      return 'Enter phone';
-                                    }
-                                    if (!RegExp(r'^\+60\d{9,10}$')
-                                        .hasMatch(v.trim())) {
-                                      return 'Use +60#########';
-                                    }
-                                    return null;
-                                  },
+                                  validator: validateMyPhone,
                                 ),
                               ],
                             ),
@@ -396,7 +391,6 @@ class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
                       ),
                       const SizedBox(height: 14),
 
-                      // 4. Premises Hygiene Certificate (REQUIRED)
                       const Text(
                         'Premises Hygiene Certificate *',
                         style: TextStyle(
@@ -480,7 +474,6 @@ class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
                         ),
                       const SizedBox(height: 14),
 
-                      // 5. Primary Campus Hub Dropdown
                       const Text(
                         'Primary Campus Hub',
                         style: TextStyle(
@@ -513,7 +506,6 @@ class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
                       ),
                       const SizedBox(height: 22),
 
-                      // Submit Button
                       SizedBox(
                         width: double.infinity,
                         height: 50,
@@ -540,7 +532,7 @@ class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
                                     ssmNumber: ssmCtrl.text,
                                     halalStatus: jakimFileName ?? '',
                                     hygieneCert: hygieneFileName!,
-                                    phone: phoneCtrl.text,
+                                    phone: normalizeMyPhone(phoneCtrl.text),
                                     campusHub: selectedHub,
                                     hygieneBytes: hygieneBytes,
                                     halalBytes: jakimBytes,
@@ -658,7 +650,6 @@ class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
                 ),
                 const SizedBox(height: 28),
 
-                // Approved State -> "Log In Again" button
                 if (isApproved)
                   SizedBox(
                     width: double.infinity,
@@ -686,7 +677,6 @@ class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
                     ),
                   ),
 
-                // Rejected State -> "Re-apply Merchant Registration" button + "Sign Out"
                 if (isRejected) ...[
                   SizedBox(
                     width: double.infinity,
@@ -716,7 +706,6 @@ class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
                   const SizedBox(height: 12),
                 ],
 
-                // Pending & Rejected States -> "Sign Out" button
                 if (!isApproved)
                   SizedBox(
                     width: double.infinity,

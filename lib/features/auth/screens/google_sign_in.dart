@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'login_screen.dart';
 import '../../role/services/role_service.dart';
+import '../utils/phone_utils.dart';
 
-/// Shown to NEW users who signed in with Google/Facebook and have no role yet.
 class CompleteProfileScreen extends StatefulWidget {
   const CompleteProfileScreen({Key? key}) : super(key: key);
 
@@ -16,17 +16,14 @@ class CompleteProfileScreen extends StatefulWidget {
 class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
   final _formKey = GlobalKey<FormState>();
 
-  // 0 = Student/Consumer, 1 = F&B Merchant
   int _selectedRoleIndex = 0;
   bool _isLoading = false;
   bool _agreedToTerms = false;
   String? _jakimFileName;
 
-  // Student controllers (matric number removed so staff and others can join)
   final _studentPhoneController = TextEditingController();
   String _selectedStudentHub = 'UTeM Kampus Induk (Durian Tunggal)';
 
-  // Merchant controllers
   final _businessNameController = TextEditingController();
   final _ssmController = TextEditingController();
   final _merchantPhoneController = TextEditingController();
@@ -115,7 +112,6 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
 
     try {
       final user = Supabase.instance.client.auth.currentUser;
-      // Name already comes from the Google/Facebook account
       final providerName = (user?.userMetadata?['full_name'] ??
           user?.userMetadata?['name'] ??
           '')
@@ -126,7 +122,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
         data = {
           'role': 'customer',
           'full_name': providerName,
-          'phone': _studentPhoneController.text.trim(),
+          'phone': normalizeMyPhone(_studentPhoneController.text),
           'campus_hub': _selectedStudentHub,
         };
       } else {
@@ -136,7 +132,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
           'business_name': _businessNameController.text.trim(),
           'ssm_number': _ssmController.text.trim(),
           'halal_status': _jakimFileName ?? '',
-          'phone': _merchantPhoneController.text.trim(),
+          'phone': normalizeMyPhone(_merchantPhoneController.text),
           'campus_hub': _selectedMerchantHub,
         };
       }
@@ -153,7 +149,6 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
         ),
       );
 
-      // Go to the profile of the role that was just saved
       await RoleService.navigateToRoleHome(context, openProfile: true);
     } catch (e) {
       if (!mounted) return;
@@ -227,7 +222,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
     final email = Supabase.instance.client.auth.currentUser?.email ?? '';
 
     return PopScope(
-      canPop: false, // user must finish the profile or choose another account
+      canPop: false,
       child: Scaffold(
         backgroundColor: const Color(0xFFF9F9F9),
         body: SafeArea(
@@ -267,7 +262,6 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
                       style: const TextStyle(fontSize: 13, color: Colors.grey)),
                   const SizedBox(height: 20),
 
-                  // Role toggle
                   Container(
                     padding: const EdgeInsets.all(4),
                     decoration: BoxDecoration(
@@ -290,7 +284,6 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
 
                   const SizedBox(height: 16),
 
-                  // Terms
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -374,7 +367,6 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
     );
   }
 
-  // Student/Consumer: only Phone and Campus Hub (no matric number)
   List<Widget> _buildStudentFields() {
     return [
       _label('Contact Phone *'),
@@ -382,15 +374,19 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
       TextFormField(
         controller: _studentPhoneController,
         keyboardType: TextInputType.phone,
+        inputFormatters: myPhoneInputFormatters,
         decoration: const InputDecoration(
-            hintText: '+60123456789', border: OutlineInputBorder()),
-        validator: (v) {
-          if (v == null || v.isEmpty) return 'Enter phone';
-          if (!RegExp(r'^\+60\d{9,10}$').hasMatch(v)) {
-            return 'Must start with +60 and 9-10 digits';
-          }
-          return null;
-        },
+            prefixIcon: Padding(
+              padding: EdgeInsets.fromLTRB(12, 0, 4, 0),
+              child: Center(
+                widthFactor: 1,
+                child: Text('+60', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
+              ),
+            ),
+            prefixIconConstraints: BoxConstraints(minWidth: 0, minHeight: 0),
+            hintText: '123456789',
+            border: OutlineInputBorder()),
+        validator: validateMyPhone,
       ),
       const SizedBox(height: 14),
       _label('Primary Campus Hub'),
@@ -407,7 +403,6 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
     ];
   }
 
-  // Merchant: Business Name, SSM, JAKIM cert, Phone, Campus Hub
   List<Widget> _buildMerchantFields() {
     return [
       _label('Premise / Business Name *'),
@@ -488,15 +483,20 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
                 const SizedBox(height: 6),
                 TextFormField(
                   controller: _merchantPhoneController,
+                  keyboardType: TextInputType.phone,
+                  inputFormatters: myPhoneInputFormatters,
                   decoration: const InputDecoration(
-                      hintText: '+60123456789', border: OutlineInputBorder()),
-                  validator: (v) {
-                    if (v == null || v.isEmpty) return 'Enter phone';
-                    if (!RegExp(r'^\+60\d{9,10}$').hasMatch(v)) {
-                      return 'Must start with +60 and 9-10 digits';
-                    }
-                    return null;
-                  },
+                      prefixIcon: Padding(
+                        padding: EdgeInsets.fromLTRB(12, 0, 4, 0),
+                        child: Center(
+                          widthFactor: 1,
+                          child: Text('+60', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
+                        ),
+                      ),
+                      prefixIconConstraints: BoxConstraints(minWidth: 0, minHeight: 0),
+                      hintText: '123456789',
+                      border: OutlineInputBorder()),
+                  validator: validateMyPhone,
                 ),
               ],
             ),
