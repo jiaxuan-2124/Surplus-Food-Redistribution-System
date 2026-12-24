@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import '../../auth/screens/login_screen.dart';
 import '../services/role_service.dart';
 import '../../auth/utils/phone_utils.dart';
+import '../../auth/utils/ssm_utils.dart';
 
 class MerchantPendingScreen extends StatefulWidget {
   final String status;
@@ -252,14 +253,14 @@ class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
                                 const SizedBox(height: 6),
                                 TextFormField(
                                   controller: ssmCtrl,
+                                  textCapitalization:
+                                      TextCapitalization.characters,
+                                  inputFormatters: ssmInputFormatters,
                                   decoration: const InputDecoration(
                                     hintText: '002984120-T',
                                     border: OutlineInputBorder(),
                                   ),
-                                  validator: (v) =>
-                                      (v == null || v.trim().isEmpty)
-                                      ? 'Enter SSM no'
-                                      : null,
+                                  validator: validateSsm,
                                 ),
                               ],
                             ),
@@ -529,7 +530,7 @@ class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
                                   final ok = await RoleService.reapplyMerchant(
                                     businessName: businessNameCtrl.text,
                                     ownerName: ownerNameCtrl.text,
-                                    ssmNumber: ssmCtrl.text,
+                                    ssmNumber: normalizeSsm(ssmCtrl.text),
                                     halalStatus: jakimFileName ?? '',
                                     hygieneCert: hygieneFileName!,
                                     phone: normalizeMyPhone(phoneCtrl.text),
