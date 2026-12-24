@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/admin_service.dart';
+import '../services/halal_cert_service.dart';
+import 'admin_halal_requests_screen.dart';
 
 class AdminApprovalsScreen extends StatefulWidget {
   final VoidCallback? onPendingCountChanged;
@@ -14,12 +16,21 @@ class _AdminApprovalsScreenState extends State<AdminApprovalsScreen> {
   String _selectedFilter = 'All'; // 'All', 'Pending', 'Approved', 'Rejected'
   List<Map<String, dynamic>> _merchants = [];
   bool _isLoading = true;
+  int _halalPending = 0;
   final Set<String> _processingIds = {};
 
   @override
   void initState() {
     super.initState();
     _loadMerchants();
+    _loadHalalCount();
+  }
+
+  Future<void> _loadHalalCount() async {
+    try {
+      final rows = await HalalCertService.listRequests();
+      if (mounted) setState(() => _halalPending = rows.length);
+    } catch (_) {}
   }
 
   Future<void> _loadMerchants() async {
@@ -31,6 +42,7 @@ class _AdminApprovalsScreenState extends State<AdminApprovalsScreen> {
         _isLoading = false;
       });
       widget.onPendingCountChanged?.call();
+      _loadHalalCount();
     }
   }
 
@@ -170,21 +182,88 @@ class _AdminApprovalsScreenState extends State<AdminApprovalsScreen> {
             // Page Header
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-              child: Column(
+              child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
-                  Text(
-                    'Merchant Onboarding & Approvals',
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF111111),
+                children: [
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Merchant Onboarding & Approvals',
+                          style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF111111),
+                          ),
+                        ),
+                        SizedBox(height: 6),
+                        Text(
+                          'Open the uploaded JAKIM Halal and Hygiene certificates to verify each vendor before approving.',
+                          style: TextStyle(fontSize: 13, color: Colors.grey, height: 1.3),
+                        ),
+                      ],
                     ),
                   ),
-                  SizedBox(height: 6),
-                  Text(
-                    'Open the uploaded JAKIM Halal and Hygiene certificates to verify each vendor before approving.',
-                    style: TextStyle(fontSize: 13, color: Colors.grey, height: 1.3),
+                  const SizedBox(width: 12),
+                  Tooltip(
+                    message: 'Halal certificate requests',
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const AdminHalalRequestsScreen(),
+                          ),
+                        );
+                        _loadHalalCount();
+                      },
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.grey.shade400),
+                            ),
+                            child: const Icon(
+                              Icons.verified_outlined,
+                              size: 22,
+                              color: primaryGreen,
+                            ),
+                          ),
+                          if (_halalPending > 0)
+                            Positioned(
+                              top: -6,
+                              right: -6,
+                              child: Container(
+                                constraints: const BoxConstraints(
+                                  minWidth: 18,
+                                  minHeight: 18,
+                                ),
+                                padding: const EdgeInsets.symmetric(horizontal: 5),
+                                alignment: Alignment.center,
+                                decoration: const BoxDecoration(
+                                  color: Colors.red,
+                                  shape: BoxShape.rectangle,
+                                  borderRadius: BorderRadius.all(Radius.circular(9)),
+                                ),
+                                child: Text(
+                                  '$_halalPending',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
                 ],
               ),
