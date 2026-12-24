@@ -2,9 +2,12 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthResponse;
 import '../services/auth_service.dart';
 import '../utils/phone_utils.dart';
+import '../utils/ssm_utils.dart';
 import 'login_screen.dart';
+import 'verify_email_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({Key? key}) : super(key: key);
@@ -210,37 +213,77 @@ class RegisterScreenState extends State<RegisterScreen> {
     setState(() => _isLoading = true);
 
     try {
-      if (_selectedRoleIndex == 0) {
-        await _authService.signUpStudent(
+      final isStudent = _selectedRoleIndex == 0;
+      final email = (isStudent
+              ? _studentEmailController.text
+              : _merchantEmailController.text)
+          .trim();
+
+      final AuthResponse response;
+      if (isStudent) {
+        response = await _authService.signUpStudent(
           fullName: _fullNameController.text.trim(),
           matricNo: '',
           phone: normalizeMyPhone(_studentPhoneController.text),
-          email: _studentEmailController.text.trim(),
+          email: email,
           campusHub: _selectedStudentHub,
           password: _passwordController.text.trim(),
         );
       } else {
-        await _authService.signUpMerchant(
+        response = await _authService.signUpMerchant(
           businessName: _businessNameController.text.trim(),
           ownerName: _ownerNameController.text.trim(),
-          ssmNumber: _ssmController.text.trim(),
+          ssmNumber: normalizeSsm(_ssmController.text),
           halalStatus: _jakimFileName ?? _halalCertController.text.trim(),
           hygieneCert: _hygieneFileName!,
           halalBytes: _jakimBytes,
           hygieneBytes: _hygieneBytes!,
-          email: _merchantEmailController.text.trim(),
+          email: email,
           phone: normalizeMyPhone(_merchantPhoneController.text),
           campusHub: _selectedMerchantHub,
           password: _passwordController.text.trim(),
         );
       }
 
+      if (AuthService.isDuplicateSignup(response)) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'This email is already registered. Please sign in instead.',
+            ),
+            backgroundColor: Colors.red,
+          ),
+        );
+        return;
+      }
+
       if (!mounted) return;
+
+      if (response.session == null) {
+        final hygiene = _hygieneBytes;
+        final halal = _jakimBytes;
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (context) => VerifyEmailScreen(
+              email: email,
+              onVerified: isStudent || hygiene == null
+                  ? null
+                  : () => _authService.uploadMerchantDocs(
+                        hygieneBytes: hygiene,
+                        halalBytes: halal,
+                      ),
+            ),
+          ),
+        );
+        return;
+      }
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Account created! Please verify your email if required.',
+            'Account created! Please log in.',
           ),
           backgroundColor: Color(0xFF1B5E37),
         ),
@@ -956,12 +999,13 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
                 const SizedBox(height: 6),
                 TextFormField(
                   controller: _ssmController,
+                  textCapitalization: TextCapitalization.characters,
+                  inputFormatters: ssmInputFormatters,
                   decoration: const InputDecoration(
                     hintText: '002984120-T',
                     border: OutlineInputBorder(),
                   ),
-                  validator: (v) =>
-                      (v == null || v.isEmpty) ? 'Enter SSM no' : null,
+                  validator: validateSsm,
                 ),
               ],
             ),
