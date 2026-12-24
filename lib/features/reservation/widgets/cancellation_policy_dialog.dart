@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../models/reservation.dart';
 
 const _dark = Color(0xFF111827);
 
@@ -6,7 +7,7 @@ const _dark = Color(0xFF111827);
 /// Returns true for "Go to Payment" and false for "Cancel" (or tapping
 /// outside). Nothing is reserved until the customer agrees here.
 /// For free food ([free] = true) there is no payment: the button reads
-/// "Confirm Reservation" and the 10-minute payment rule is not shown.
+/// "Confirm Reservation" and the payment-time rule is not shown.
 Future<bool> showCancellationPolicy(BuildContext context,
     {bool free = false}) async {
   Widget point(IconData icon, String text) => Padding(
@@ -46,13 +47,15 @@ Future<bool> showCancellationPolicy(BuildContext context,
                   'If the merchant moves the pickup to a different time, you will get a notice and your reservation may be cancelled.'),
             ] else ...[
               point(Icons.timer_outlined,
-                  'Your food is held for 10 minutes while you pay. If you do not pay in time, the reservation is released.'),
+                  'Your food is held for ${Reservation.paymentWindowLabel} while you pay. If you do not pay in time, the reservation is released.'),
               point(Icons.undo_outlined,
                   'You can cancel any time before your payment is completed.'),
-              point(Icons.block_outlined,
-                  'Reservations cannot be cancelled or refunded after successful payment.'),
+              point(Icons.payments_outlined,
+                  'After payment, you can request a refund until the pickup time ends or the merchant scans your pass.'),
               point(Icons.storefront_outlined,
-                  'If the merchant moves the pickup to a different time, an unpaid reservation is cancelled and you can reserve again.'),
+                  'If the merchant moves the pickup time, an unpaid reservation is cancelled. A paid one stays, and you can request a refund if the new time does not suit you.'),
+              point(Icons.person_off_outlined,
+                  'Missed pickups are not refunded.'),
             ],
           ],
         ),

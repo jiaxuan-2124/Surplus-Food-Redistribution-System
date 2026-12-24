@@ -329,11 +329,28 @@ class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
                                             overflow: TextOverflow.ellipsis,
                                           ),
                                         ),
-                                        const Icon(
-                                          Icons.cloud_upload_outlined,
-                                          color: Colors.grey,
-                                          size: 20,
-                                        ),
+                                        if (jakimFileName != null)
+                                          InkWell(
+                                            onTap: () => setSheetState(() {
+                                              jakimFileName = null;
+                                              jakimBytes = null;
+                                            }),
+                                            customBorder: const CircleBorder(),
+                                            child: const Padding(
+                                              padding: EdgeInsets.all(6),
+                                              child: Icon(
+                                                Icons.close,
+                                                color: Colors.red,
+                                                size: 20,
+                                              ),
+                                            ),
+                                          )
+                                        else
+                                          const Icon(
+                                            Icons.cloud_upload_outlined,
+                                            color: Colors.grey,
+                                            size: 20,
+                                          ),
                                       ],
                                     ),
                                   ),
@@ -427,11 +444,28 @@ class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
-                              const Icon(
-                                Icons.cloud_upload_outlined,
-                                color: Colors.grey,
-                                size: 20,
-                              ),
+                              if (hygieneFileName != null)
+                                InkWell(
+                                  onTap: () => setSheetState(() {
+                                    hygieneFileName = null;
+                                    hygieneBytes = null;
+                                  }),
+                                  customBorder: const CircleBorder(),
+                                  child: const Padding(
+                                    padding: EdgeInsets.all(6),
+                                    child: Icon(
+                                      Icons.close,
+                                      color: Colors.red,
+                                      size: 20,
+                                    ),
+                                  ),
+                                )
+                              else
+                                const Icon(
+                                  Icons.cloud_upload_outlined,
+                                  color: Colors.grey,
+                                  size: 20,
+                                ),
                             ],
                           ),
                         ),

@@ -37,6 +37,7 @@ class _PostFoodScreenState extends State<PostFoodScreen> {
   final _origCtrl = TextEditingController(text: '0.00');
   final _priceCtrl = TextEditingController(text: '0.00');
   final _qtyCtrl = TextEditingController(text: '5');
+  final _counterCtrl = TextEditingController();
 
   String _category = _categories.first;
   bool _donation = false;
@@ -44,6 +45,7 @@ class _PostFoodScreenState extends State<PostFoodScreen> {
   TimeOfDay? _start;
   TimeOfDay? _end;
   bool _saving = false;
+  bool _showStartHint = false;
 
   // ---- photo (one per listing) ----
   Uint8List? _newBytes; // freshly picked, not uploaded yet
@@ -52,6 +54,7 @@ class _PostFoodScreenState extends State<PostFoodScreen> {
   bool _removeImage = false; // merchant tapped "Remove"
 
   bool get _isEdit => widget.existing != null;
+  bool get _startLocked => _isEdit && !widget.existing!.isExpired;
 
   @override
   void initState() {
@@ -65,6 +68,7 @@ class _PostFoodScreenState extends State<PostFoodScreen> {
       _qtyCtrl.text = e.quantityAvailable.toString();
       _category = e.category;
       _donation = e.donation;
+      _counterCtrl.text = e.pickupLocation ?? '';
       _existingImageUrl = e.imageUrl;
       if (e.isExpired) {
         // Expired listing: merchant must choose new future times
@@ -86,6 +90,7 @@ class _PostFoodScreenState extends State<PostFoodScreen> {
     _origCtrl.dispose();
     _priceCtrl.dispose();
     _qtyCtrl.dispose();
+    _counterCtrl.dispose();
     super.dispose();
   }
 
@@ -101,6 +106,7 @@ class _PostFoodScreenState extends State<PostFoodScreen> {
   }
 
   Future<void> _pickDate() async {
+    if (_startLocked) return;
     final today = DateTime.now();
     final picked = await showDatePicker(
       context: context,
@@ -131,22 +137,36 @@ class _PostFoodScreenState extends State<PostFoodScreen> {
   }
 
   Future<void> _pickTime(bool isStart) async {
+    if (isStart && _startLocked) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text(
+              'Pickup start time cannot be changed after the listing is published.')));
+      return;
+    }
+    if (isStart) setState(() => _showStartHint = true);
     final picked = await showTimePicker(
       context: context,
       initialTime: (isStart ? _start : _end) ?? _defaultFor(isStart),
     );
     if (picked != null) {
-      setState(() => isStart ? _start = picked : _end = picked);
+      setState(() {
+        if (isStart) {
+          _start = picked;
+          _showStartHint = false;
+        } else {
+          _end = picked;
+        }
+      });
     }
   }
 
   String? _validateTimes() {
     if (_start == null || _end == null) {
-      return 'Please set pickup start and collection deadline';
+      return 'Please set pickup start time and pickup end time';
     }
     final s = _at(_start!), e = _at(_end!);
-    if (!e.isAfter(s)) return 'Collection deadline must be after pickup start';
-    if (!e.isAfter(DateTime.now())) return 'Collection deadline must be in the future';
+    if (!e.isAfter(s)) return 'Pickup end time must be after pickup start time';
+    if (!e.isAfter(DateTime.now())) return 'Pickup end time must be in the future';
     return null;
   }
 
@@ -360,8 +380,9 @@ class _PostFoodScreenState extends State<PostFoodScreen> {
         price: _donation ? 0 : double.parse(_priceCtrl.text),
         quantityAvailable: int.parse(_qtyCtrl.text),
         donation: _donation,
-        pickupStart: _at(_start!),
+        pickupStart: _startLocked ? widget.existing!.pickupStart : _at(_start!),
         pickupEnd: _at(_end!),
+        pickupLocation: _counterCtrl.text.trim(),
       );
 
       // 2. Save the listing row
@@ -536,22 +557,43 @@ class _PostFoodScreenState extends State<PostFoodScreen> {
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    _label('Pickup Start'),
+                    _label('Pickup Start Time'),
                     _pickerField(_start?.format(context) ?? 'Select time',
-                        Icons.access_time, () => _pickTime(true),
+                        _startLocked ? Icons.lock_outline : Icons.access_time,
+                            () => _pickTime(true),
                         empty: _start == null),
                   ]),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    _label('Collection Deadline'),
+                    _label('Pickup End Time'),
                     _pickerField(_end?.format(context) ?? 'Select time',
                         Icons.access_time, () => _pickTime(false),
                         empty: _end == null),
                   ]),
                 ),
               ]),
+              if (_showStartHint) ...[
+                const SizedBox(height: 8),
+                const Text(
+                  'Once published, the pickup start time cannot be changed.',
+                  style: TextStyle(
+                      color: Colors.red,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600),
+                ),
+              ],
+              const SizedBox(height: 16),
+
+              _label('Pickup Counter *'),
+              TextFormField(
+                controller: _counterCtrl,
+                inputFormatters: [LengthLimitingTextInputFormatter(80)],
+                decoration: _dec(hint: 'e.g. FTMK, Ground Floor, Counter 2'),
+                validator: (v) =>
+                (v == null || v.trim().isEmpty) ? 'Required' : null,
+              ),
               const SizedBox(height: 16),
 
               _label('Description & Dietary Notes'),
@@ -591,7 +633,7 @@ class _PostFoodScreenState extends State<PostFoodScreen> {
 }
 
 class _MoneyInputFormatter extends TextInputFormatter {
-  static const _maxDigits = 7; // up to RM 99,999.99
+  static const _maxDigits = 7;
 
   @override
   TextEditingValue formatEditUpdate(

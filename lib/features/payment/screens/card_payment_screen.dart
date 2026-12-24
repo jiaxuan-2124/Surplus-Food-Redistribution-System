@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../widgets/payment_countdown_bar.dart';
 
 /// Simulated Debit / Credit Card flow:
 /// Step 0: Enter Cardholder Name, 16-digit Card Number, Expiry (MM/YY), CVV
@@ -134,6 +135,7 @@ class _CardPaymentScreenState extends State<CardPaymentScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF6F8F7),
       appBar: AppBar(
+        bottom: PaymentCountdownBar.forAppBar(widget.deadline),
         backgroundColor: Colors.white,
         elevation: 0.5,
         leading: IconButton(

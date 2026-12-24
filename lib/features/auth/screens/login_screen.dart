@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/auth_service.dart';
 import 'register_screen.dart';
@@ -28,10 +30,39 @@ class _LoginScreenState extends State<LoginScreen> {
 
   StreamSubscription<AuthState>? _authSub;
 
-  // CHANGED: new Google/Facebook users (no role yet) go to the profile screen
+  static const _emailKey = 'remembered_email';
+
+  // Fill in the email the user asked us to remember (never the password).
+  Future<void> _loadSavedEmail() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString(_emailKey);
+      if (saved != null && saved.isNotEmpty && mounted) {
+        setState(() {
+          _identifierController.text = saved;
+          _rememberMe = true;
+        });
+      }
+    } catch (_) {}
+  }
+
+  // Save the email if "Remember my email" is ticked, otherwise forget it.
+  Future<void> _saveEmailChoice(String email) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (_rememberMe) {
+        await prefs.setString(_emailKey, email);
+      } else {
+        await prefs.remove(_emailKey);
+      }
+    } catch (_) {}
+  }
+
+  // CHANGED: new Google users (no role yet) go to the profile screen
   @override
   void initState() {
     super.initState();
+    _loadSavedEmail();
     _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((data) async {
       if (data.event == AuthChangeEvent.signedIn && mounted && !_navigated) {
         final user = data.session?.user;
@@ -93,10 +124,16 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _isLoading = true);
 
     try {
+      final identifier = _identifierController.text.trim();
       await _authService.signIn(
-        emailOrMatric: _identifierController.text.trim(),
+        emailOrMatric: identifier,
         password: _passwordController.text.trim(),
       );
+
+      // Remember (or forget) the email, and let the phone offer to save
+      // the password in its own password manager.
+      await _saveEmailChoice(identifier);
+      TextInput.finishAutofillContext();
 
       // Navigation and status messages are handled by the auth listener in initState.
     } catch (e) {
@@ -140,24 +177,6 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  // Facebook OAuth Handler
-  Future<void> _signInWithFacebook() async {
-    try {
-      await Supabase.instance.client.auth.signInWithOAuth(
-        OAuthProvider.facebook,
-        redirectTo: 'io.supabase.flutterquickstart://login-callback',
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Facebook Sign-In failed: $e'),
-          backgroundColor: Colors.red,
-        ),
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     const primaryColor = Color(0xFF1B5E37);
@@ -175,7 +194,8 @@ class _LoginScreenState extends State<LoginScreen> {
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24.0),
-          child: Form(
+          child: AutofillGroup(
+           child: Form(
             key: _formKey,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -214,6 +234,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 TextFormField(
                   controller: _identifierController,
                   keyboardType: TextInputType.emailAddress,
+                  autofillHints: const [AutofillHints.username, AutofillHints.email],
                   decoration: const InputDecoration(
                     hintText: 'name@example.com',
                     prefixIcon: Icon(Icons.person_outline, size: 18),
@@ -240,6 +261,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 TextFormField(
                   controller: _passwordController,
                   obscureText: _obscurePassword,
+                  autofillHints: const [AutofillHints.password],
                   decoration: InputDecoration(
                     border: const OutlineInputBorder(),
                     suffixIcon: IconButton(
@@ -264,7 +286,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    const Text('Remember me on this device', style: TextStyle(fontSize: 12, color: Colors.black87)),
+                    const Text('Remember my email', style: TextStyle(fontSize: 12, color: Colors.black87)),
                   ],
                 ),
                 const SizedBox(height: 24),
@@ -309,25 +331,13 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: const [
-                      Icon(Icons.g_mobiledata, size: 24, color: Colors.black),
-                      SizedBox(width: 8),
+                      Image(
+                        image: AssetImage('assets/google_logo.png'),
+                        width: 20,
+                        height: 20,
+                      ),
+                      SizedBox(width: 10),
                       Text('Continue with Google', style: TextStyle(color: Colors.black87, fontWeight: FontWeight.bold)),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                  ),
-                  onPressed: _signInWithFacebook,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: const [
-                      Icon(Icons.facebook, size: 20, color: Colors.blue),
-                      SizedBox(width: 8),
-                      Text('Continue with Facebook', style: TextStyle(color: Colors.black87, fontWeight: FontWeight.bold)),
                     ],
                   ),
                 ),
@@ -348,6 +358,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ],
             ),
+           ),
           ),
         ),
       ),

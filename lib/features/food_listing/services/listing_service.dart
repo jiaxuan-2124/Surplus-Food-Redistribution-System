@@ -19,7 +19,9 @@ class ListingService {
       .map((rows) => rows
       .where((r) =>
   r['listing_status'] == 'active' ||
-      r['listing_status'] == 'low_stock')
+      r['listing_status'] == 'low_stock' ||
+      // shown faded as "Sold out" (e.g. last portion reserved, not paid yet)
+      r['listing_status'] == 'sold_out')
       .map(FoodListing.fromMap)
       .where((l) => !l.isExpired)
       .toList());
@@ -104,7 +106,10 @@ class ListingService {
       .from('reservations')
       .stream(primaryKey: ['reservation_id'])
       .map((rows) => rows
-      .where((r) => r['reservation_status'] != 'cancelled')
+      .where((r) =>
+          r['reservation_status'] == 'confirmed' ||
+          r['reservation_status'] == 'completed' ||
+          r['reservation_status'] == 'missed')
       .fold<double>(
       0, (sum, r) => sum + ((r['total_price'] as num?)?.toDouble() ?? 0)));
 

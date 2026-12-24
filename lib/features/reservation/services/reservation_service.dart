@@ -18,6 +18,15 @@ class ReservationService {
     return id.toString();
   }
 
+  /// Gives back the stock of unpaid reservations whose payment time is over.
+  /// Safe to call any time: the database only expires what is really late.
+  /// Errors are ignored (the 1-minute cron job is the backup).
+  Future<void> releaseExpired() async {
+    try {
+      await _db.rpc('release_expired_reservations');
+    } catch (_) {}
+  }
+
   /// Fires whenever one of my reservations is added or changed
   /// (reservations has Realtime enabled), so the passes list stays current.
   Stream<List<Map<String, dynamic>>> watchMyReservationRows() => _db
