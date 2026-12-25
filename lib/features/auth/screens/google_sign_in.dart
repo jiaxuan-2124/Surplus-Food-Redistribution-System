@@ -432,7 +432,6 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
               ),
             ),
             prefixIconConstraints: BoxConstraints(minWidth: 0, minHeight: 0),
-            hintText: '123456789',
             border: OutlineInputBorder()),
         validator: validateMyPhone,
       ),
@@ -507,7 +506,6 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
       TextFormField(
         controller: _businessNameController,
         decoration: const InputDecoration(
-            hintText: 'e.g. Warung Kandar Gate B UTeM',
             border: OutlineInputBorder()),
         validator: (v) => (v == null || v.isEmpty) ? 'Enter business name' : null,
       ),
@@ -519,7 +517,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
         textCapitalization: TextCapitalization.characters,
         inputFormatters: ssmInputFormatters,
         decoration: const InputDecoration(
-            hintText: '002984120-T', border: OutlineInputBorder()),
+            border: OutlineInputBorder()),
         validator: validateSsm,
       ),
       const SizedBox(height: 14),
@@ -596,7 +594,6 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
               ),
             ),
             prefixIconConstraints: BoxConstraints(minWidth: 0, minHeight: 0),
-            hintText: '123456789',
             border: OutlineInputBorder()),
         validator: validateMyPhone,
       ),
