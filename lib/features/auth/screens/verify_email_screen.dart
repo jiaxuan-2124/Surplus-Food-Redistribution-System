@@ -308,7 +308,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
                   const Align(
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      'Your documents were not saved because the app was closed. Please upload them again.',
+                      'Please upload your documents to finish your merchant registration.',
                       style: TextStyle(fontSize: 12, color: Colors.grey),
                     ),
                   ),

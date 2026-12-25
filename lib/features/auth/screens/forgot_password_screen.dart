@@ -48,6 +48,15 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         await AuthService().resendSignupCode(email);
       } catch (_) {}
       if (!mounted) return;
+      bool needDocs = false;
+      try {
+        final res = await Supabase.instance.client.rpc(
+          'unverified_merchant_needs_docs',
+          params: {'p_email': email},
+        );
+        needDocs = res == true;
+      } catch (_) {}
+      if (!mounted) return;
       setState(() => _isLoading = false);
       _showMessage('This email is not verified yet. Please verify it first.');
       Navigator.push(
@@ -56,6 +65,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           builder: (context) => VerifyEmailScreen(
             email: email,
             origin: VerifyOrigin.forgot,
+            needDocs: needDocs,
           ),
         ),
       );
@@ -87,7 +97,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     if (!mounted) return;
     setState(() => _isLoading = false);
 
-    _showMessage("If an account exists for this email, we've sent a 6-digit code. ");
+    _showMessage("If an account exists for this email, we've sent a 6-digit code. Check your inbox and spam folder.");
 
     Navigator.push(
       context,

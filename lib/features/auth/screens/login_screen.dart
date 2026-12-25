@@ -188,12 +188,22 @@ class _LoginScreenState extends State<LoginScreen> {
             backgroundColor: Colors.red,
           ),
         );
+        bool needDocs = false;
+        try {
+          final res = await Supabase.instance.client.rpc(
+            'unverified_merchant_needs_docs',
+            params: {'p_email': email},
+          );
+          needDocs = res == true;
+        } catch (_) {}
+        if (!mounted) return;
         Navigator.push(
           context,
           MaterialPageRoute(
             builder: (_) => VerifyEmailScreen(
               email: email,
               origin: VerifyOrigin.login,
+              needDocs: needDocs,
             ),
           ),
         );
@@ -304,7 +314,6 @@ class _LoginScreenState extends State<LoginScreen> {
                   keyboardType: TextInputType.emailAddress,
                   autofillHints: const [AutofillHints.username, AutofillHints.email],
                   decoration: const InputDecoration(
-                    hintText: 'name@example.com',
                     prefixIcon: Icon(Icons.person_outline, size: 18),
                     border: OutlineInputBorder(),
                   ),
