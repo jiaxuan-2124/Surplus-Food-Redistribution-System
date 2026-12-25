@@ -190,7 +190,12 @@ class _LoginScreenState extends State<LoginScreen> {
         );
         Navigator.push(
           context,
-          MaterialPageRoute(builder: (_) => VerifyEmailScreen(email: email)),
+          MaterialPageRoute(
+            builder: (_) => VerifyEmailScreen(
+              email: email,
+              origin: VerifyOrigin.login,
+            ),
+          ),
         );
         return;
       }

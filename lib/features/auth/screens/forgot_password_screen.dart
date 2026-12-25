@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../services/auth_service.dart';
 import 'update_password_screen.dart';
+import 'verify_email_screen.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key});
@@ -34,6 +36,32 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
     setState(() => _isLoading = true);
 
+    bool unverified = false;
+    try {
+      final result = await Supabase.instance.client
+          .rpc('is_email_unverified', params: {'p_email': email});
+      unverified = result == true;
+    } catch (_) {}
+
+    if (unverified) {
+      try {
+        await AuthService().resendSignupCode(email);
+      } catch (_) {}
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      _showMessage('This email is not verified yet. Please verify it first.');
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => VerifyEmailScreen(
+            email: email,
+            origin: VerifyOrigin.forgot,
+          ),
+        ),
+      );
+      return;
+    }
+
     try {
       // Sends the "Reset Password" email template (must contain {{ .Token }}).
       await Supabase.instance.client.auth.resetPasswordForEmail(email);
@@ -59,7 +87,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     if (!mounted) return;
     setState(() => _isLoading = false);
 
-    _showMessage("If that email has an account, we've sent a 6-digit code.");
+    _showMessage("If an account exists for this email, we've sent a 6-digit code. ");
 
     Navigator.push(
       context,

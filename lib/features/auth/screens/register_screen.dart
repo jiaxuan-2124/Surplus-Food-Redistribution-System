@@ -4,6 +4,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show AuthResponse;
 import '../services/auth_service.dart';
+import '../utils/pending_docs.dart';
+import '../utils/pending_verification.dart';
 import '../utils/phone_utils.dart';
 import '../utils/ssm_utils.dart';
 import 'login_screen.dart';
@@ -263,7 +265,14 @@ class RegisterScreenState extends State<RegisterScreen> {
       if (response.session == null) {
         final hygiene = _hygieneBytes;
         final halal = _jakimBytes;
-        Navigator.pushReplacement(
+        await PendingVerification.save(email, merchant: !isStudent);
+        if (isStudent || hygiene == null) {
+          await PendingDocs.clear();
+        } else {
+          await PendingDocs.save(hygieneBytes: hygiene, halalBytes: halal);
+        }
+        if (!mounted) return;
+        Navigator.push(
           context,
           MaterialPageRoute(
             builder: (context) => VerifyEmailScreen(
@@ -624,7 +633,6 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
                   autofillHints: const [AutofillHints.newPassword],
                   onChanged: (val) => setState(() {}),
                   decoration: InputDecoration(
-                    hintText: 'At least 8 chars, 1 uppercase, 1 symbol',
                     border: const OutlineInputBorder(),
                     suffixIcon: IconButton(
                       icon: Icon(
@@ -804,7 +812,6 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
       TextFormField(
         controller: _fullNameController,
         decoration: const InputDecoration(
-          hintText: 'e.g. Muhammad Syafiq',
           border: OutlineInputBorder(),
         ),
         validator: (v) {
@@ -834,7 +841,6 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
             ),
           ),
           prefixIconConstraints: BoxConstraints(minWidth: 0, minHeight: 0),
-          hintText: '123456789',
           border: OutlineInputBorder(),
         ),
         validator: validateMyPhone,
@@ -849,7 +855,6 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
         controller: _studentEmailController,
         keyboardType: TextInputType.emailAddress,
         decoration: const InputDecoration(
-          hintText: 'name@example.com',
           border: OutlineInputBorder(),
         ),
         validator: (v) {
@@ -946,7 +951,6 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
       TextFormField(
         controller: _businessNameController,
         decoration: const InputDecoration(
-          hintText: 'e.g. Warung Kandar Gate B UTeM',
           border: OutlineInputBorder(),
         ),
         validator: (v) => (v == null || v.isEmpty) ? 'Enter business name' : null,
@@ -970,7 +974,6 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
                 TextFormField(
                   controller: _ownerNameController,
                   decoration: const InputDecoration(
-                    hintText: 'Encik Ahmad',
                     border: OutlineInputBorder(),
                   ),
                   validator: (v) {
@@ -1002,7 +1005,6 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
                   textCapitalization: TextCapitalization.characters,
                   inputFormatters: ssmInputFormatters,
                   decoration: const InputDecoration(
-                    hintText: '002984120-T',
                     border: OutlineInputBorder(),
                   ),
                   validator: validateSsm,
@@ -1097,7 +1099,6 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
                   controller: _merchantEmailController,
                   keyboardType: TextInputType.emailAddress,
                   decoration: const InputDecoration(
-                    hintText: 'merchant@gmail.com',
                     border: OutlineInputBorder(),
                   ),
                   validator: (v) =>
@@ -1132,7 +1133,6 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
                       ),
                     ),
                     prefixIconConstraints: BoxConstraints(minWidth: 0, minHeight: 0),
-                    hintText: '123456789',
                     border: OutlineInputBorder(),
                   ),
                   validator: validateMyPhone,
