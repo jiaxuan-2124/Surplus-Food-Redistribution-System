@@ -4,7 +4,7 @@ Standalone website for securely creating **Administrator** accounts using a secr
 
 ## Setup (One-Time)
 1. Run `supabase/migrations/04_admin_onboarding.sql` once in your **Supabase SQL Editor**.
-   - Default invite key seeded: `SECONDPLATE-ADMIN-2026` (you can edit, rotate, or deactivate keys anytime in Supabase Table Editor → `admin_invite_codes`).
+   - Then insert a private invite key directly in Supabase (Table Editor → `admin_invite_codes` or SQL Editor) — never commit real invite keys to Git.
 2. Copy `admin_portal/config.example.js` to `admin_portal/config.js` and fill in your `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` (same values as `supabase_config.json`).
 
 ## How to Open
