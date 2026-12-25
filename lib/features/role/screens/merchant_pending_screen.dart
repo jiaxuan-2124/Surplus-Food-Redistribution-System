@@ -194,7 +194,6 @@ class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
                       TextFormField(
                         controller: businessNameCtrl,
                         decoration: const InputDecoration(
-                          hintText: 'e.g. Warung Kandar Gate B UTeM',
                           border: OutlineInputBorder(),
                         ),
                         validator: (v) => (v == null || v.trim().isEmpty)
@@ -221,7 +220,6 @@ class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
                                 TextFormField(
                                   controller: ownerNameCtrl,
                                   decoration: const InputDecoration(
-                                    hintText: 'Encik Ahmad',
                                     border: OutlineInputBorder(),
                                   ),
                                   validator: (v) {
@@ -257,7 +255,6 @@ class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
                                       TextCapitalization.characters,
                                   inputFormatters: ssmInputFormatters,
                                   decoration: const InputDecoration(
-                                    hintText: '002984120-T',
                                     border: OutlineInputBorder(),
                                   ),
                                   validator: validateSsm,
@@ -380,7 +377,6 @@ class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
                                       ),
                                     ),
                                     prefixIconConstraints: BoxConstraints(minWidth: 0, minHeight: 0),
-                                    hintText: '123456789',
                                     border: OutlineInputBorder(),
                                   ),
                                   validator: validateMyPhone,
