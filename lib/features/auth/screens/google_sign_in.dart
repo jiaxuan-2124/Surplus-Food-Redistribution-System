@@ -1,11 +1,14 @@
+import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'login_screen.dart';
 import '../../role/services/role_service.dart';
+import '../services/auth_service.dart';
+import '../utils/phone_utils.dart';
+import '../utils/ssm_utils.dart';
 
-/// Shown to NEW users who signed in with Google/Facebook and have no role yet.
 class CompleteProfileScreen extends StatefulWidget {
   const CompleteProfileScreen({Key? key}) : super(key: key);
 
@@ -16,17 +19,18 @@ class CompleteProfileScreen extends StatefulWidget {
 class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
   final _formKey = GlobalKey<FormState>();
 
-  // 0 = Student/Consumer, 1 = F&B Merchant
   int _selectedRoleIndex = 0;
   bool _isLoading = false;
   bool _agreedToTerms = false;
   String? _jakimFileName;
+  Uint8List? _jakimBytes;
+  String? _hygieneFileName;
+  Uint8List? _hygieneBytes;
+  bool _hygieneError = false;
 
-  // Student controllers (matric number removed so staff and others can join)
   final _studentPhoneController = TextEditingController();
   String _selectedStudentHub = 'UTeM Kampus Induk (Durian Tunggal)';
 
-  // Merchant controllers
   final _businessNameController = TextEditingController();
   final _ssmController = TextEditingController();
   final _merchantPhoneController = TextEditingController();
@@ -101,6 +105,18 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
   Future<void> _submitForm() async {
     if (!_formKey.currentState!.validate()) return;
 
+    if (_selectedRoleIndex == 1 &&
+        (_hygieneFileName == null || _hygieneBytes == null)) {
+      setState(() => _hygieneError = true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please upload your Premises Hygiene Certificate.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
     if (!_agreedToTerms) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -115,7 +131,6 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
 
     try {
       final user = Supabase.instance.client.auth.currentUser;
-      // Name already comes from the Google/Facebook account
       final providerName = (user?.userMetadata?['full_name'] ??
           user?.userMetadata?['name'] ??
           '')
@@ -126,7 +141,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
         data = {
           'role': 'customer',
           'full_name': providerName,
-          'phone': _studentPhoneController.text.trim(),
+          'phone': normalizeMyPhone(_studentPhoneController.text),
           'campus_hub': _selectedStudentHub,
         };
       } else {
@@ -134,9 +149,10 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
           'role': 'merchant',
           'owner_name': providerName,
           'business_name': _businessNameController.text.trim(),
-          'ssm_number': _ssmController.text.trim(),
+          'ssm_number': normalizeSsm(_ssmController.text),
           'halal_status': _jakimFileName ?? '',
-          'phone': _merchantPhoneController.text.trim(),
+          'hygiene_cert': _hygieneFileName ?? '',
+          'phone': normalizeMyPhone(_merchantPhoneController.text),
           'campus_hub': _selectedMerchantHub,
         };
       }
@@ -144,6 +160,34 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
       await Supabase.instance.client.auth.updateUser(
         UserAttributes(data: data),
       );
+
+      if (_selectedRoleIndex == 1) {
+        try {
+          await Supabase.instance.client.rpc(
+            'complete_oauth_merchant',
+            params: {
+              'p_business_name': _businessNameController.text.trim(),
+              'p_campus_hub': _selectedMerchantHub,
+            },
+          );
+          await AuthService().uploadMerchantDocs(
+            hygieneBytes: _hygieneBytes!,
+            halalBytes: _jakimBytes,
+          );
+        } catch (e) {
+          debugPrint('Merchant document upload failed: $e');
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Could not finish your merchant registration. Please try again.',
+              ),
+              backgroundColor: Colors.red,
+            ),
+          );
+          return;
+        }
+      }
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -153,7 +197,6 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
         ),
       );
 
-      // Go to the profile of the role that was just saved
       await RoleService.navigateToRoleHome(context, openProfile: true);
     } catch (e) {
       if (!mounted) return;
@@ -227,7 +270,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
     final email = Supabase.instance.client.auth.currentUser?.email ?? '';
 
     return PopScope(
-      canPop: false, // user must finish the profile or choose another account
+      canPop: false,
       child: Scaffold(
         backgroundColor: const Color(0xFFF9F9F9),
         body: SafeArea(
@@ -267,7 +310,6 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
                       style: const TextStyle(fontSize: 13, color: Colors.grey)),
                   const SizedBox(height: 20),
 
-                  // Role toggle
                   Container(
                     padding: const EdgeInsets.all(4),
                     decoration: BoxDecoration(
@@ -290,7 +332,6 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
 
                   const SizedBox(height: 16),
 
-                  // Terms
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -374,7 +415,6 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
     );
   }
 
-  // Student/Consumer: only Phone and Campus Hub (no matric number)
   List<Widget> _buildStudentFields() {
     return [
       _label('Contact Phone *'),
@@ -382,15 +422,18 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
       TextFormField(
         controller: _studentPhoneController,
         keyboardType: TextInputType.phone,
+        inputFormatters: myPhoneInputFormatters,
         decoration: const InputDecoration(
-            hintText: '+60123456789', border: OutlineInputBorder()),
-        validator: (v) {
-          if (v == null || v.isEmpty) return 'Enter phone';
-          if (!RegExp(r'^\+60\d{9,10}$').hasMatch(v)) {
-            return 'Must start with +60 and 9-10 digits';
-          }
-          return null;
-        },
+            prefixIcon: Padding(
+              padding: EdgeInsets.fromLTRB(12, 0, 4, 0),
+              child: Center(
+                widthFactor: 1,
+                child: Text('+60', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
+              ),
+            ),
+            prefixIconConstraints: BoxConstraints(minWidth: 0, minHeight: 0),
+            border: OutlineInputBorder()),
+        validator: validateMyPhone,
       ),
       const SizedBox(height: 14),
       _label('Primary Campus Hub'),
@@ -407,7 +450,55 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
     ];
   }
 
-  // Merchant: Business Name, SSM, JAKIM cert, Phone, Campus Hub
+  Widget _buildPdfUploadBox({
+    required String? fileName,
+    required VoidCallback onTap,
+    VoidCallback? onClear,
+    bool hasError = false,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        height: 56,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          border: Border.all(color: hasError ? Colors.red : Colors.grey),
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Expanded(
+              child: Text(
+                fileName ?? 'Upload PDF file',
+                style: TextStyle(
+                  color: fileName != null ? Colors.black : Colors.grey[600],
+                  fontSize: 12,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            if (fileName != null && onClear != null)
+              InkWell(
+                onTap: onClear,
+                customBorder: const CircleBorder(),
+                child: const Padding(
+                  padding: EdgeInsets.all(6),
+                  child: Icon(Icons.close, color: Colors.red, size: 20),
+                ),
+              )
+            else
+              const Icon(
+                Icons.cloud_upload_outlined,
+                color: Colors.grey,
+                size: 20,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   List<Widget> _buildMerchantFields() {
     return [
       _label('Premise / Business Name *'),
@@ -415,7 +506,6 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
       TextFormField(
         controller: _businessNameController,
         decoration: const InputDecoration(
-            hintText: 'e.g. Warung Kandar Gate B UTeM',
             border: OutlineInputBorder()),
         validator: (v) => (v == null || v.isEmpty) ? 'Enter business name' : null,
       ),
@@ -424,84 +514,88 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
       const SizedBox(height: 6),
       TextFormField(
         controller: _ssmController,
+        textCapitalization: TextCapitalization.characters,
+        inputFormatters: ssmInputFormatters,
         decoration: const InputDecoration(
-            hintText: '002984120-T', border: OutlineInputBorder()),
-        validator: (v) => (v == null || v.isEmpty) ? 'Enter SSM no' : null,
+            border: OutlineInputBorder()),
+        validator: validateSsm,
       ),
       const SizedBox(height: 14),
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _label('JAKIM Halal Cert'),
-                const SizedBox(height: 6),
-                InkWell(
-                  onTap: () async {
-                    FilePickerResult? result = await FilePicker.platform.pickFiles(
-                      type: FileType.custom,
-                      allowedExtensions: ['pdf'],
-                    );
-                    if (result != null) {
-                      setState(() => _jakimFileName = result.files.single.name);
-                    }
-                  },
-                  child: Container(
-                    height: 56,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    decoration: BoxDecoration(
-                      border: Border.all(color: Colors.grey),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            _jakimFileName ?? 'Upload PDF file',
-                            style: TextStyle(
-                              color: _jakimFileName != null
-                                  ? Colors.black
-                                  : Colors.grey[600],
-                              fontSize: 12,
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        const Icon(Icons.cloud_upload_outlined,
-                            color: Colors.grey, size: 20),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
+      _label('JAKIM Halal Cert (optional)'),
+      const SizedBox(height: 6),
+      _buildPdfUploadBox(
+        fileName: _jakimFileName,
+        onClear: () => setState(() {
+          _jakimFileName = null;
+          _jakimBytes = null;
+        }),
+        onTap: () async {
+          final result = await FilePicker.platform.pickFiles(
+            type: FileType.custom,
+            allowedExtensions: ['pdf'],
+            withData: true,
+          );
+          if (result != null) {
+            setState(() {
+              _jakimFileName = result.files.single.name;
+              _jakimBytes = result.files.single.bytes;
+            });
+          }
+        },
+      ),
+      const SizedBox(height: 14),
+      _label('Premises Hygiene Certificate *'),
+      const SizedBox(height: 6),
+      _buildPdfUploadBox(
+        fileName: _hygieneFileName,
+        hasError: _hygieneError,
+        onClear: () => setState(() {
+          _hygieneFileName = null;
+          _hygieneBytes = null;
+        }),
+        onTap: () async {
+          final result = await FilePicker.platform.pickFiles(
+            type: FileType.custom,
+            allowedExtensions: ['pdf'],
+            withData: true,
+          );
+          if (result != null) {
+            setState(() {
+              _hygieneFileName = result.files.single.name;
+              _hygieneBytes = result.files.single.bytes;
+              _hygieneError = false;
+            });
+          }
+        },
+      ),
+      if (_hygieneError)
+        const Padding(
+          padding: EdgeInsets.only(top: 6, left: 12),
+          child: Text(
+            'Hygiene certificate is required',
+            style: TextStyle(color: Colors.red, fontSize: 12),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _label('Phone *'),
-                const SizedBox(height: 6),
-                TextFormField(
-                  controller: _merchantPhoneController,
-                  decoration: const InputDecoration(
-                      hintText: '+60123456789', border: OutlineInputBorder()),
-                  validator: (v) {
-                    if (v == null || v.isEmpty) return 'Enter phone';
-                    if (!RegExp(r'^\+60\d{9,10}$').hasMatch(v)) {
-                      return 'Must start with +60 and 9-10 digits';
-                    }
-                    return null;
-                  },
-                ),
-              ],
+        ),
+      const SizedBox(height: 14),
+      _label('Phone *'),
+      const SizedBox(height: 6),
+      TextFormField(
+        controller: _merchantPhoneController,
+        keyboardType: TextInputType.phone,
+        inputFormatters: myPhoneInputFormatters,
+        decoration: const InputDecoration(
+            prefixIcon: Padding(
+              padding: EdgeInsets.fromLTRB(12, 0, 4, 0),
+              child: Center(
+                widthFactor: 1,
+                child: Text('+60',
+                    style:
+                        TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
+              ),
             ),
-          ),
-        ],
+            prefixIconConstraints: BoxConstraints(minWidth: 0, minHeight: 0),
+            border: OutlineInputBorder()),
+        validator: validateMyPhone,
       ),
       const SizedBox(height: 14),
       _label('Primary Campus Hub'),
