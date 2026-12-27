@@ -29,6 +29,15 @@ class MerchantReservation {
 
   bool get isConfirmed => status.toLowerCase() == 'confirmed';
 
+  bool get isExpired => status.toLowerCase() == 'expired';
+
+  bool get isMissed => status.toLowerCase() == 'missed';
+
+  // Identify confirmed free reservations, including missed pickups.
+  bool get isFreeReservation =>
+      totalPrice == 0 &&
+          (isConfirmed || isCompleted || isMissed);
+
   bool get isAwaitingPickup => isPending || isConfirmed;
 
   // Convert Supabase records into Dart objects.

@@ -68,6 +68,44 @@ class MerchantAnalyticsService {
     return listing.displayStatus == ListingStatus.expired;
   }
 
+  // Check whether a confirmed reservation has missed its deadline.
+  bool isOverdueReservation(
+      MerchantReservation reservation,
+      FoodListing listing,
+      ) {
+    return reservation.isConfirmed &&
+        listing.pickupEnd.isBefore(DateTime.now());
+  }
+
+// Check whether a reservation is still awaiting pickup.
+  bool isOpenReservation(
+      MerchantReservation reservation,
+      FoodListing listing,
+      ) {
+    return reservation.isAwaitingPickup &&
+        !isListingExpired(listing) &&
+        !listing.pickupEnd.isBefore(DateTime.now());
+  }
+
+// Calculate remaining expired stock and overdue confirmed portions.
+  int calculateUnclaimedPortions(
+      FoodListing listing,
+      MerchantAnalyticsData data,
+      ) {
+    int unclaimed = isListingExpired(listing)
+        ? listing.quantityAvailable
+        : 0;
+
+    for (final reservation in data.reservations) {
+      if (reservation.listingId == listing.listingId &&
+          isOverdueReservation(reservation, listing)) {
+        unclaimed += reservation.quantity;
+      }
+    }
+
+    return unclaimed;
+  }
+
   bool isListingExpiredInPeriod(
       FoodListing listing,
       MerchantAnalyticsData data,
@@ -474,7 +512,8 @@ class MerchantAnalyticsService {
       if (isListingExpired(listing)) {
 
         if (isListingExpiredInPeriod(listing, data)) {
-          expiredRemaining += listing.quantityAvailable;
+          expiredRemaining +=
+              calculateUnclaimedPortions(listing, data);
         }
       } else if (isListingAvailable(listing)) {
         currentAvailablePortions += listing.quantityAvailable;
@@ -507,7 +546,7 @@ class MerchantAnalyticsService {
             freeDonatedPortions += reservation.quantity;
           }
         }
-      } else if (reservation.isAwaitingPickup) {
+      } else if (isOpenReservation(reservation, listing)) {
         pendingReservations += reservation.quantity;
       } else if (reservation.isCancelled) {
         cancelledReservations += reservation.quantity;
@@ -532,9 +571,10 @@ class MerchantAnalyticsService {
     int inventoryPending = 0;
 
     for (final listing in inventoryListings) {
-      if (isListingExpired(listing)) {
-        inventoryExpired += listing.quantityAvailable;
-      } else if (isListingAvailable(listing)) {
+      inventoryExpired +=
+          calculateUnclaimedPortions(listing, data);
+
+      if (isListingAvailable(listing)) {
         inventoryAvailable += listing.quantityAvailable;
       }
     }
@@ -544,9 +584,13 @@ class MerchantAnalyticsService {
         continue;
       }
 
+      final listing = listingMap[reservation.listingId];
+
+      if (listing == null) continue;
+
       if (reservation.isCompleted) {
         inventoryCollected += reservation.quantity;
-      } else if (reservation.isAwaitingPickup) {
+      } else if (isOpenReservation(reservation, listing)) {
         inventoryPending += reservation.quantity;
       }
     }
@@ -606,18 +650,22 @@ class MerchantAnalyticsService {
           continue;
         }
 
+        final listing = categoryListings.firstWhere(
+              (listing) => listing.listingId == reservation.listingId,
+        );
+
         if (reservation.isCompleted) {
           collected += reservation.quantity;
-        } else if (reservation.isAwaitingPickup) {
+        } else if (isOpenReservation(reservation, listing)) {
           pending += reservation.quantity;
         }
       }
 
       // Calculate available and expired stock.
       for (final listing in categoryListings) {
-        if (isListingExpired(listing)) {
-          expired += listing.quantityAvailable;
-        } else if (isListingAvailable(listing)) {
+        expired += calculateUnclaimedPortions(listing, data);
+
+        if (isListingAvailable(listing)) {
           available += listing.quantityAvailable;
         }
       }
@@ -677,7 +725,7 @@ class MerchantAnalyticsService {
       // Count portions expiring within the selected period.
       for (final listing in categoryListings) {
         if (isListingExpiredInPeriod(listing, data)) {
-          expired += listing.quantityAvailable;
+          expired += calculateUnclaimedPortions(listing, data);
         }
       }
 

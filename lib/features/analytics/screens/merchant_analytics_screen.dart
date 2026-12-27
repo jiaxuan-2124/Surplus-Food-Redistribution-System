@@ -300,8 +300,8 @@ class _MerchantAnalyticsScreenState
     final categoryNames = highestCategories.join(' and ');
 
     final expiryMessage = highestCategories.length == 1
-        ? '$categoryNames recorded $highestExpired expired portions.'
-        : '$categoryNames each recorded $highestExpired expired portions.';
+        ? '$categoryNames recorded $highestExpired expired or unclaimed portions.'
+        : '$categoryNames each recorded $highestExpired expired or unclaimed portions';
 
     return '$expiryMessage '
         'Consider increasing clearance discounts to 65-70% '
@@ -373,8 +373,7 @@ class _MerchantAnalyticsScreenState
         reservation.reservationId,
       );
 
-      final isFree = reservation.totalPrice == 0 &&
-          (reservation.isConfirmed || reservation.isCompleted);
+      final isFree = reservation.isFreeReservation;
 
       switch (_selectedPayment) {
         case 'Paid':
@@ -698,8 +697,7 @@ class _MerchantAnalyticsScreenState
       reservation.reservationId,
     );
 
-    final isFree = reservation.totalPrice == 0 &&
-        (reservation.isConfirmed || reservation.isCompleted);
+    final isFree = reservation.isFreeReservation;
 
     final reservationStatus =
     reservation.status.toLowerCase();
@@ -722,22 +720,30 @@ class _MerchantAnalyticsScreenState
     }
 
     final paymentMethod = payment?.paymentMethod ??
-        (isFree ? 'Free Claim' : 'Not recorded');
+        (isFree ? 'Free Reservation' : 'Not recorded');
 
     // Display reservation status.
     String pickupStatus;
 
     if (reservationStatus == 'cancelled') {
       pickupStatus = 'Cancelled';
-    } else if (reservationStatus == 'expired') {
+    } else if (reservation.isExpired) {
       pickupStatus = 'Expired';
+    } else if (reservation.isMissed) {
+      pickupStatus = 'Missed Pickup';
     } else if (verification?.isVerified == true &&
         reservation.isCompleted) {
       pickupStatus = 'Completed';
     } else if (reservation.isCompleted) {
       pickupStatus = 'Verification Missing';
     } else if (reservation.isConfirmed) {
-      pickupStatus = 'Awaiting Pickup';
+      pickupStatus = listing != null &&
+          _analyticsService.isOverdueReservation(
+            reservation,
+            listing,
+          )
+          ? 'Pickup Overdue'
+          : 'Awaiting Pickup';
     } else if (reservation.isPending) {
       pickupStatus = 'Pending Payment';
     } else {
@@ -790,11 +796,12 @@ class _MerchantAnalyticsScreenState
             children: [
               Expanded(
                 child: Text(
-                  reservation.reservationId,
+                  'ORD-${reservation.reservationId.split('-').first.toUpperCase()}',
                   style: const TextStyle(
-                    fontSize: 11,
-                    color: secondaryText,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 9,
+                    fontFamily: 'monospace',
+                    color: Color(0xFF475569),
+                    // fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
@@ -964,13 +971,13 @@ class _MerchantAnalyticsScreenState
       total + reservation.quantity,
     );
 
-    // Count reservations awaiting pickup.
+    // Count reservations still within the pickup period.
     final openReservationPortions = reservations
         .where((reservation) {
-      final status = reservation.status.toLowerCase();
-
-      return status == 'pending' ||
-          status == 'confirmed';
+      return _analyticsService.isOpenReservation(
+        reservation,
+        listing,
+      );
     })
         .fold<int>(
       0,
@@ -979,7 +986,10 @@ class _MerchantAnalyticsScreenState
     );
 
     // Calculate the portion ledger.
-    final expired = isExpired ? available : 0;
+    final expired = _analyticsService.calculateUnclaimedPortions(
+      listing,
+      _filteredData,
+    );
 
     final openRes =
         (isExpired ? 0 : available) +
@@ -1468,7 +1478,7 @@ class _MerchantAnalyticsScreenState
             _buildStyledKpiCard(
               title: 'Expired / Unclaimed',
               value: '${_summary.expiredAvailablePortions}',
-              subtitle: 'Remaining expired portions',
+              subtitle: 'Expired stock & overdue pickups',
               icon: Icons.warning_amber_outlined,
               iconColor: Colors.red,
             ),
@@ -1542,7 +1552,7 @@ class _MerchantAnalyticsScreenState
         _sectionTitle(
           'User Demand Pattern',
           subtitle:
-          'Confirmed and completed reservation portions '
+          'Pending, confirmed and completed reservation portions '
               'grouped by current scheduled pickup time. ',
         ),
 
@@ -1876,7 +1886,7 @@ class _MerchantAnalyticsScreenState
           'Your highest reservation demand is during '
               '${highestDemand.timeWindow}, with '
               '${highestDemand.reservedPortions} portions reserved. '
-              'Consider preparing more surplus for this pickup period.',
+              'Consider scheduling available surplus food during this pickup period.',
         );
       }
     }
@@ -2496,18 +2506,19 @@ class _MerchantAnalyticsScreenState
                   for (final reservation in reservations) {
                     if (reservation.isCompleted) {
                       collected += reservation.quantity;
-                    } else if (
-                    reservation.isAwaitingPickup) {
+                    } else if (_analyticsService.isOpenReservation(
+                      reservation,
+                      listing,
+                    )) {
                       reserved += reservation.quantity;
                     }
                   }
 
                   final expired =
-                  _analyticsService.isListingExpired(
+                  _analyticsService.calculateUnclaimedPortions(
                     listing,
-                  )
-                      ? listing.quantityAvailable
-                      : 0;
+                    data,
+                  );
 
                   final available =
                   _analyticsService.isListingAvailable(
@@ -2583,10 +2594,7 @@ class _MerchantAnalyticsScreenState
                     }
                   }
 
-                  final isFree =
-                      reservation.totalPrice == 0 &&
-                          (reservation.isConfirmed ||
-                              reservation.isCompleted);
+                  final isFree = reservation.isFreeReservation;
 
                   String paymentStatus;
 
@@ -2605,21 +2613,37 @@ class _MerchantAnalyticsScreenState
                     paymentStatus = 'Not recorded';
                   }
                   final paymentMethod = payment?.paymentChannel ??
-                      (isFree ? 'Free Claim' : '-');
+                      (isFree ? 'Free Reservation' : '-');
 
                   String pickupStatus;
 
                   if (reservation.isCancelled) {
                     pickupStatus = 'Cancelled';
-                  } else if (reservation.status.toLowerCase() == 'expired') {
+                  } else if (reservation.isExpired) {
                     pickupStatus = 'Expired';
+                  } else if (reservation.isMissed) {
+                    pickupStatus = 'Missed Pickup';
                   } else if (reservation.isCompleted &&
                       verification?.isVerified == true) {
                     pickupStatus = 'Completed';
                   } else if (reservation.isCompleted) {
                     pickupStatus = 'Verification Missing';
                   } else if (reservation.isConfirmed) {
-                    pickupStatus = 'Awaiting Pickup';
+                    final matchingListings = data.listings.where(
+                          (item) => item.listingId == reservation.listingId,
+                    );
+
+                    final listing = matchingListings.isNotEmpty
+                        ? matchingListings.first
+                        : null;
+
+                    pickupStatus = listing != null &&
+                        _analyticsService.isOverdueReservation(
+                          reservation,
+                          listing,
+                        )
+                        ? 'Pickup Overdue'
+                        : 'Awaiting Pickup';
                   } else if (reservation.isPending) {
                     pickupStatus = 'Pending Payment';
                   } else {
@@ -2682,16 +2706,20 @@ class _MerchantAnalyticsScreenState
               '1. New food listings are based on creation dates.\n\n'
                   '2. Period collections are based on successful '
                   'pickup verification dates.\n\n'
-                  '3. Expired portions are based on pickup deadlines '
-                  'and current remaining stock.\n\n'
+                  '3. Expired/unclaimed portions include remaining '
+                  'expired stock and confirmed reservations that '
+                  'have passed their pickup deadlines.\n\n'
                   '4. Financial information is based on recorded '
                   'simulated payment transactions.\n\n'
                   '5. Net sales exclude fully refunded payments. '
                   'Refunds are grouped by the original payment date.\n\n'
-                  '6. Free claims count successful free reservations, '
-                  'not individual food portions.\n\n'
+                  '6. Free claims count confirmed and completed free, '
+                  'reservations, not individual food portions or'
+                  'successful food collections.\n\n'
                   '7. Listed portions are estimated using current '
-                  'stock and reservation records.\n\n'
+                  'stock and reservation records. Permanently missed '
+                  'reservations are excluded from current inventory '
+                  'because their final stock outcome is not recorded.\n\n'
                   '8. Inventory quantities and inventory rates represent '
                   'the lifetime performance of relevant food listings, '
                   'not historical stock snapshots.\n\n'
