@@ -99,6 +99,8 @@ class CustomerImpactTransaction {
         return 'Cancelled';
       case 'expired':
         return 'Expired';
+      case 'missed':
+        return 'Missed Pickup';
       default:
         return 'Unknown';
     }
