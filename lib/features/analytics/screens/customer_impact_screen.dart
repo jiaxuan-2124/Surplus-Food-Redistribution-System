@@ -522,7 +522,7 @@ class _TransactionCard extends StatelessWidget {
                           borderRadius: BorderRadius.circular(5),
                         ),
                         child: Text(
-                          transaction.reservationId,
+                          'ORD-${transaction.reservationId.split('-').first.toUpperCase()}',
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             fontSize: 9,
