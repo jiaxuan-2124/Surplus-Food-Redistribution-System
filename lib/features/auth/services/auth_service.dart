@@ -141,6 +141,17 @@ class AuthService {
     if (!emailToUse.contains('@')) {
       emailToUse = '${emailToUse.toLowerCase()}@student.utem.edu.my';
     }
+
+    final unverified = await _supabase.rpc(
+      'is_email_unverified',
+      params: {'p_email': emailToUse},
+    );
+    if (unverified == true) {
+      throw const AuthException(
+        'Please verify your email first before resetting the password.',
+      );
+    }
+
     await _supabase.auth.resetPasswordForEmail(emailToUse);
   }
 }

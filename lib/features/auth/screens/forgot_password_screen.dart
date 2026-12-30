@@ -97,7 +97,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     if (!mounted) return;
     setState(() => _isLoading = false);
 
-    _showMessage("If an account exists for this email, we've sent a 6-digit code. Check your inbox and spam folder.");
+    _showMessage("If an account exists for this email, we've sent a code. Check your inbox and spam folder.");
 
     Navigator.push(
       context,
@@ -118,7 +118,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               const Text(
-                'Enter your email address and we will send you a 6-digit code to reset your password.',
+                'Enter your email address and we will send you a code to reset your password.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 16),
               ),

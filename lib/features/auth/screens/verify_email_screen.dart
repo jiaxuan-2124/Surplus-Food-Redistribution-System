@@ -82,6 +82,35 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
       );
   }
 
+  Future<bool?> _confirmLeave() {
+    return showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+        title: const Text(
+          'Leave this page?',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        content: const Text(
+          'Your account is created but not verified yet. '
+          'You can verify later by signing in with your email and password.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Stay', style: TextStyle(color: _primary)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Leave', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _resend() async {
     try {
       await _authService.resendSignupCode(widget.email);
@@ -252,9 +281,17 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
     final canResend = _secondsLeft <= 0;
 
     return PopScope(
-      canPop: true,
-      onPopInvokedWithResult: (didPop, _) {
-        if (didPop && !_verified) PendingVerification.clear();
+      canPop: _verified || widget.origin != VerifyOrigin.signup,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) {
+          if (!_verified) PendingVerification.clear();
+          return;
+        }
+        final leave = await _confirmLeave();
+        if (leave != true || !mounted) return;
+        await PendingVerification.clear();
+        if (!mounted) return;
+        Navigator.of(context).pop();
       },
       child: Scaffold(
         backgroundColor: const Color(0xFFF9F9F9),
@@ -298,7 +335,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
                   autofillHints: const [AutofillHints.oneTimeCode],
                   style: const TextStyle(fontSize: 22, letterSpacing: 8),
                   decoration: const InputDecoration(
-                    labelText: '6-Digit Code',
+                    labelText: 'Enter code',
                     border: OutlineInputBorder(),
                     counterText: '',
                   ),
