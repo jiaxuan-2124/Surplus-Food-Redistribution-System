@@ -3,16 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SecondPlate — Admin Account Registration</title>
+  <meta name="referrer" content="no-referrer" />
+  <title>SecondPlate — Staff Admin Portal</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js" crossorigin="anonymous"></script>
   <script src="config.js"></script>
 </head>
 <body>
-  <div class="page-shell">
+  <!-- ===================================================================== -->
+  <!-- VIEW GROUP 1: AUTH & INVITE REGISTRATION (2-Column Branded Shell)     -->
+  <!-- ===================================================================== -->
+  <div id="auth-shell" class="page-shell">
     <!-- Left Brand / Info Column -->
     <aside class="hero-panel">
       <div class="brand-badge">
@@ -30,7 +34,6 @@
       <div class="feature-list">
         <div class="feature-item">
           <div class="feature-icon" aria-hidden="true">
-            <!-- Shield + Key icon matching SecondPlate poster style -->
             <svg width="38" height="38" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
               <path d="M24 5L38 10.5V22.5C38 31.8 31.8 38.8 24 42.5C16.2 38.8 10 31.8 10 22.5V10.5L24 5Z" fill="#8CD11E" stroke="#133A1B" stroke-width="2.6" stroke-linejoin="round"/>
               <path d="M24 9.5L33.5 13.3V22.3C33.5 29.1 29.1 34.4 24 37.3C18.9 34.4 14.5 29.1 14.5 22.3V13.3L24 9.5Z" fill="#FAF6E6" stroke="#133A1B" stroke-width="2" stroke-linejoin="round"/>
@@ -40,13 +43,13 @@
             </svg>
           </div>
           <div>
-            <h3>Invite-Key Protected</h3>
-            <p>Only authorized personnel with a valid staff invite key can register an administrator account.</p>
+            <h3>Invitation-Only Access</h3>
+            <p>New administrator accounts can only be created via single-use links sent by an existing administrator.</p>
           </div>
         </div>
+
         <div class="feature-item">
           <div class="feature-icon" aria-hidden="true">
-            <!-- Clipboard + Merchant Stall & Check icon matching SecondPlate poster style -->
             <svg width="38" height="38" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
               <rect x="11" y="9" width="26" height="34" rx="4.5" fill="#FAF6E6" stroke="#133A1B" stroke-width="2.6"/>
               <path d="M18.5 9C18.5 6.8 20.3 5 22.5 5H25.5C27.7 5 29.5 6.8 29.5 9V11.5H18.5V9Z" fill="#8CD11E" stroke="#133A1B" stroke-width="2.4" stroke-linejoin="round"/>
@@ -58,13 +61,13 @@
             </svg>
           </div>
           <div>
-            <h3>Campus Oversight</h3>
-            <p>Review merchant applications, oversee active surplus food listings, and track campus rescue impact.</p>
+            <h3>One Account Per Worker ID</h3>
+            <p>Each administrator is verified with a unique Worker ID (matric format) enforced directly by the database.</p>
           </div>
         </div>
+
         <div class="feature-item">
           <div class="feature-icon" aria-hidden="true">
-            <!-- Smartphone icon matching SecondPlate poster style -->
             <svg width="38" height="38" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
               <rect x="14" y="6" width="20" height="36" rx="4.5" fill="#8CD11E" stroke="#133A1B" stroke-width="2.6"/>
               <rect x="14" y="12.5" width="20" height="22.5" fill="#FAF6E6" stroke="#133A1B" stroke-width="2.2"/>
@@ -83,80 +86,129 @@
       </div>
 
       <p class="hero-footer">
-        SecondPlate · Surplus Food Redistribution System
+        SecondPlate · Protected by OWASP Security Controls
       </p>
     </aside>
 
-    <!-- Right Registration Form Card -->
+    <!-- Right Content Panel -->
     <main class="form-panel">
       <div id="config-warning" class="alert alert-error hidden">
         <strong>Missing configuration:</strong> Create <code>admin_portal/config.js</code> from <code>config.example.js</code> with your Supabase URL and Publishable Key.
       </div>
 
-      <!-- Registration Form View -->
-      <div id="form-card" class="card">
+      <!-- 1A. ADMIN LOGIN CARD (Default View) -->
+      <section id="login-card" class="card">
         <div class="card-header">
-          <h2>Create Administrator Account</h2>
-          <p>Enter your staff details and secret invite key below.</p>
+          <h2>Administrator Sign In</h2>
+          <p>Sign in with your existing SecondPlate administrator account to manage invitations.</p>
         </div>
 
-        <div id="form-alert" class="alert hidden" role="alert"></div>
+        <div id="login-lock-banner" class="alert alert-warning hidden" role="status"></div>
+        <div id="login-alert" class="alert hidden" role="alert"></div>
 
-        <form id="admin-register-form" novalidate>
-          <!-- Secret Admin Invite Key -->
+        <form id="admin-login-form" novalidate>
           <div class="field-group">
-            <label for="inviteCode">Secret Admin Invite Key <span class="req">*</span></label>
-            <div class="input-with-action">
-              <input
-                type="password"
-                id="inviteCode"
-                name="inviteCode"
-                placeholder="Enter secret admin invite key"
-                autocomplete="off"
-                required
-              />
-              <button type="button" class="icon-btn" data-toggle-target="inviteCode" aria-label="Show or hide invite key">
-                Show
-              </button>
-            </div>
-            <small class="field-hint">Verified securely on Supabase before account creation.</small>
-          </div>
-
-          <hr class="divider" />
-
-          <!-- Employee / Full Name -->
-          <div class="field-group">
-            <label for="fullName">Employee / Full Name <span class="req">*</span></label>
+            <label for="loginEmail">Administrator Email <span class="req">*</span></label>
             <input
-              type="text"
-              id="fullName"
-              name="fullName"
-              placeholder="e.g. Dr. Nurul Huda"
-              autocomplete="name"
+              type="email"
+              id="loginEmail"
+              name="loginEmail"
+              placeholder="admin@utem.edu.my"
+              autocomplete="username"
               required
             />
           </div>
 
-          <!-- Email + Username -->
+          <div class="field-group">
+            <label for="loginPassword">Password <span class="req">*</span></label>
+            <div class="input-with-action">
+              <input
+                type="password"
+                id="loginPassword"
+                name="loginPassword"
+                placeholder="Enter your password"
+                autocomplete="current-password"
+                required
+              />
+              <button type="button" class="icon-btn" data-toggle-target="loginPassword" aria-label="Show or hide password">
+                Show
+              </button>
+            </div>
+          </div>
+
+          <div id="login-turnstile" class="turnstile-wrap hidden"></div>
+
+          <button type="submit" id="login-submit-btn" class="primary-btn">
+            <span id="login-submit-text">Sign In to Admin Portal</span>
+            <span id="login-submit-spinner" class="spinner hidden"></span>
+          </button>
+        </form>
+
+        <p class="portal-footnote">
+          New administrators can only register through a private single-use invitation link sent by an existing administrator.
+        </p>
+      </section>
+
+      <!-- 1B. INVITE-ONLY REGISTRATION CARD (Only shown with valid ?invite=TOKEN) -->
+      <section id="register-card" class="card hidden">
+        <div class="card-header">
+          <h2>Create Administrator Account</h2>
+          <p id="register-invite-expiry">Single-use invitation verified.</p>
+        </div>
+
+        <div id="register-alert" class="alert hidden" role="alert"></div>
+
+        <form id="admin-register-form" novalidate>
+          <!-- Locked Invited Email -->
+          <div class="field-group">
+            <label for="regEmail">Invited Work Email</label>
+            <input
+              type="email"
+              id="regEmail"
+              name="regEmail"
+              readonly
+              class="input-readonly"
+            />
+            <small class="field-hint">Locked to your invitation link.</small>
+          </div>
+
+          <!-- Unique Worker ID (Matric Format Simulation) -->
+          <div class="field-group">
+            <label for="regWorkerId">Worker ID (Matric No.) <span class="req">*</span></label>
+            <input
+              type="text"
+              id="regWorkerId"
+              name="regWorkerId"
+              placeholder="e.g. B032415071"
+              maxlength="10"
+              autocomplete="off"
+              required
+            />
+            <small class="field-hint">Format: B followed by 9 digits. Each Worker ID can only have one admin account.</small>
+          </div>
+
+          <hr class="divider" />
+
+          <!-- Full Name + Username -->
           <div class="field-row">
             <div class="field-group">
-              <label for="email">Work Email <span class="req">*</span></label>
+              <label for="regFullName">Employee / Full Name <span class="req">*</span></label>
               <input
-                type="email"
-                id="email"
-                name="email"
-                placeholder="admin@utem.edu.my"
-                autocomplete="email"
+                type="text"
+                id="regFullName"
+                name="regFullName"
+                placeholder="e.g. Dr. Nurul Huda"
+                autocomplete="name"
                 required
               />
             </div>
 
             <div class="field-group">
-              <label for="username">Username <span class="req">*</span></label>
+              <label for="regUsername">Username <span class="req">*</span></label>
               <input
                 type="text"
-                id="username"
-                name="username"
+                id="regUsername"
+                name="regUsername"
                 placeholder="e.g. admin_huda"
                 autocomplete="username"
                 required
@@ -164,33 +216,67 @@
             </div>
           </div>
 
-          <!-- Phone -->
+          <!-- International Contact Phone with Searchable Country Picker -->
           <div class="field-group">
-            <label for="phone">Contact Phone <span class="req">*</span></label>
-            <input
-              type="tel"
-              id="phone"
-              name="phone"
-              placeholder="+60123456789"
-              autocomplete="tel"
-              required
-            />
-            <small class="field-hint">Format: +60 followed by 9–10 digits.</small>
+            <label for="regPhone">Contact Phone <span class="req">*</span></label>
+            <div class="phone-picker" id="reg-phone-picker">
+              <button
+                type="button"
+                id="reg-country-btn"
+                class="country-trigger"
+                aria-haspopup="listbox"
+                aria-expanded="false"
+                aria-label="Select country code"
+              >
+                <img
+                  id="reg-country-flag"
+                  class="country-flag-img"
+                  src="https://flagcdn.com/w40/my.png"
+                  alt="MY"
+                  width="22"
+                  height="15"
+                />
+                <span id="reg-country-dial" class="country-dial">+60</span>
+                <span class="country-caret" aria-hidden="true">▾</span>
+              </button>
+              <input
+                type="tel"
+                id="regPhone"
+                name="regPhone"
+                class="phone-local-input"
+                placeholder="12 279 7865"
+                autocomplete="tel-national"
+                required
+              />
+              <div id="reg-country-dropdown" class="country-dropdown hidden" role="listbox">
+                <div class="country-search-wrap">
+                  <input
+                    type="text"
+                    id="reg-country-search"
+                    class="country-search-input"
+                    placeholder="Search country or code..."
+                    autocomplete="off"
+                  />
+                </div>
+                <ul id="reg-country-list" class="country-list"></ul>
+              </div>
+            </div>
+            <small class="field-hint">Enter your number without the leading 0 (e.g. 12 279 7865).</small>
           </div>
 
-          <!-- Password + Confirm Password -->
+          <!-- Password + Confirm -->
           <div class="field-group">
-            <label for="password">Create Password <span class="req">*</span></label>
+            <label for="regPassword">Create Password <span class="req">*</span></label>
             <div class="input-with-action">
               <input
                 type="password"
-                id="password"
-                name="password"
+                id="regPassword"
+                name="regPassword"
                 placeholder="At least 8 chars, 1 uppercase, 1 symbol"
                 autocomplete="new-password"
                 required
               />
-              <button type="button" class="icon-btn" data-toggle-target="password" aria-label="Show or hide password">
+              <button type="button" class="icon-btn" data-toggle-target="regPassword" aria-label="Show or hide password">
                 Show
               </button>
             </div>
@@ -202,33 +288,75 @@
           </div>
 
           <div class="field-group">
-            <label for="confirmPassword">Confirm Password <span class="req">*</span></label>
+            <label for="regConfirmPassword">Confirm Password <span class="req">*</span></label>
             <div class="input-with-action">
               <input
                 type="password"
-                id="confirmPassword"
-                name="confirmPassword"
+                id="regConfirmPassword"
+                name="regConfirmPassword"
                 placeholder="Re-enter password"
                 autocomplete="new-password"
                 required
               />
-              <button type="button" class="icon-btn" data-toggle-target="confirmPassword" aria-label="Show or hide confirm password">
+              <button type="button" class="icon-btn" data-toggle-target="regConfirmPassword" aria-label="Show or hide confirm password">
                 Show
               </button>
             </div>
           </div>
 
-          <button type="submit" id="submit-btn" class="primary-btn">
-            <span id="submit-text">Create Administrator Account</span>
-            <span id="submit-spinner" class="spinner hidden"></span>
+          <div id="register-turnstile" class="turnstile-wrap hidden"></div>
+
+          <button type="submit" id="reg-submit-btn" class="primary-btn">
+            <span id="reg-submit-text">Create Administrator Account</span>
+            <span id="reg-submit-spinner" class="spinner hidden"></span>
           </button>
         </form>
-      </div>
+      </section>
 
-      <!-- Success View -->
-      <div id="success-card" class="card success-card hidden">
+      <!-- 1B-2. 6-DIGIT EMAIL VERIFICATION CARD -->
+      <section id="register-verify-card" class="card hidden">
+        <div class="card-header">
+          <h2>Verify Your Email</h2>
+          <p>
+            Enter the 6-digit verification code sent to
+            <strong id="verify-email-label">—</strong>.
+          </p>
+        </div>
+
+        <div id="verify-alert" class="alert hidden" role="alert"></div>
+
+        <form id="verify-otp-form" novalidate>
+          <div class="field-group">
+            <label for="verifyOtpCode">6-Digit Verification Code <span class="req">*</span></label>
+            <input
+              type="text"
+              id="verifyOtpCode"
+              name="verifyOtpCode"
+              class="otp-input"
+              inputmode="numeric"
+              maxlength="6"
+              placeholder="000000"
+              autocomplete="one-time-code"
+              required
+            />
+            <small class="field-hint">Check your inbox (and Spam/Junk folder) for the 6-digit code from SecondPlate.</small>
+          </div>
+
+          <button type="submit" id="verify-submit-btn" class="primary-btn">
+            <span id="verify-submit-text">Verify Email &amp; Finish</span>
+            <span id="verify-submit-spinner" class="spinner hidden"></span>
+          </button>
+        </form>
+
+        <div class="verify-footer-row">
+          <span>Didn't receive the code?</span>
+          <button type="button" id="verify-resend-btn" class="link-btn">Resend Code</button>
+        </div>
+      </section>
+
+      <!-- 1C. REGISTRATION SUCCESS CARD -->
+      <section id="register-success-card" class="card success-card hidden">
         <div class="success-icon" aria-hidden="true">
-          <!-- Illustrated check badge matching SecondPlate poster style -->
           <svg width="72" height="72" viewBox="0 0 72 72" fill="none" xmlns="http://www.w3.org/2000/svg">
             <path d="M36 7V12M36 60V65M7 36H12M60 36H65M15.5 15.5L19 19M53 53L56.5 56.5M56.5 15.5L53 19M19 53L15.5 56.5" stroke="#133A1B" stroke-width="2.8" stroke-linecap="round"/>
             <circle cx="36" cy="36" r="20" fill="#8CD11E" stroke="#133A1B" stroke-width="3"/>
@@ -247,6 +375,10 @@
             <strong id="out-name">—</strong>
           </div>
           <div class="summary-row">
+            <span>Worker ID</span>
+            <strong id="out-worker-id">—</strong>
+          </div>
+          <div class="summary-row">
             <span>Email</span>
             <strong id="out-email">—</strong>
           </div>
@@ -257,16 +389,196 @@
         </div>
 
         <p class="next-step-note" id="out-note">
-          Open the <strong>SecondPlate</strong> app and sign in with this email and password to access the Admin Dashboard.
+          Open the SecondPlate app and sign in with this email and password to access the Admin Dashboard.
         </p>
 
-        <button type="button" id="create-another-btn" class="secondary-btn">
-          Register Another Administrator
+        <button type="button" id="success-go-login-btn" class="secondary-btn">
+          Go to Admin Portal Sign In
         </button>
-      </div>
+      </section>
+
+      <!-- 1D. INVITATION REQUIRED / INVALID CARD -->
+      <section id="invite-invalid-card" class="card success-card hidden">
+        <div class="invalid-icon" aria-hidden="true">!</div>
+        <h2>Invitation Required</h2>
+        <p id="invite-invalid-reason" class="success-subtitle">
+          This invitation link is invalid, expired, or has already been used.
+        </p>
+        <p class="next-step-note">
+          Please contact an existing SecondPlate administrator to request a fresh invitation link.
+        </p>
+        <button type="button" id="invalid-go-login-btn" class="secondary-btn">
+          Back to Admin Sign In
+        </button>
+      </section>
     </main>
   </div>
 
+  <!-- ===================================================================== -->
+  <!-- VIEW GROUP 2: POST-LOGIN ADMIN PORTAL DASHBOARD                       -->
+  <!-- ===================================================================== -->
+  <div id="dashboard-shell" class="dashboard-shell hidden">
+    <header class="dash-header">
+      <div class="dash-brand">
+        <span class="dash-logo">Second<span class="brand-accent">Plate</span></span>
+        <span class="dash-tag">Admin Portal</span>
+      </div>
+      <div class="dash-user-bar">
+        <div class="dash-user-meta">
+          <strong id="dash-admin-name">Administrator</strong>
+          <span id="dash-admin-email">—</span>
+        </div>
+        <button type="button" id="dash-signout-btn" class="header-signout-btn">Sign Out</button>
+      </div>
+    </header>
+
+    <main class="dash-main">
+      <!-- Primary Action Hero Bar -->
+      <section class="dash-action-card">
+        <div>
+          <h1>Administrator Onboarding</h1>
+          <p>Invite new staff administrators via email using single-use, 48-hour invitation links.</p>
+        </div>
+        <div class="dash-action-buttons">
+          <button type="button" id="dash-refresh-btn" class="ghost-btn">Refresh</button>
+          <button type="button" id="open-invite-modal-btn" class="primary-btn dash-cta-btn">
+            + Invite New Admin
+          </button>
+        </div>
+      </section>
+
+      <div id="dash-alert" class="alert hidden" role="alert"></div>
+
+      <!-- Tabs: Invitations | Admin Directory | Audit Log -->
+      <section class="dash-panel">
+        <div class="dash-tabs" role="tablist">
+          <button type="button" class="dash-tab active" data-dash-tab="invites" role="tab" aria-selected="true">
+            Invitations <span id="count-invites" class="tab-count">0</span>
+          </button>
+          <button type="button" class="dash-tab" data-dash-tab="admins" role="tab" aria-selected="false">
+            Admin Directory <span id="count-admins" class="tab-count">0</span>
+          </button>
+          <button type="button" class="dash-tab" data-dash-tab="audit" role="tab" aria-selected="false">
+            Security Audit Log <span id="count-audit" class="tab-count">0</span>
+          </button>
+        </div>
+
+        <!-- Tab 1: Invitations -->
+        <div id="tab-invites" class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Email</th>
+                <th>Status</th>
+                <th>Invited By</th>
+                <th>Expires / Used</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="invites-table-body"></tbody>
+          </table>
+        </div>
+
+        <!-- Tab 2: Admin Directory -->
+        <div id="tab-admins" class="table-wrap hidden">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Worker ID</th>
+                <th>Invited By</th>
+                <th>Joined</th>
+              </tr>
+            </thead>
+            <tbody id="admins-table-body"></tbody>
+          </table>
+        </div>
+
+        <!-- Tab 3: Audit Log -->
+        <div id="tab-audit" class="table-wrap hidden">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Event</th>
+                <th>Actor</th>
+                <th>Target</th>
+              </tr>
+            </thead>
+            <tbody id="audit-table-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MULTI-EMAIL INVITE MODAL                                              -->
+  <!-- ===================================================================== -->
+  <div id="invite-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="invite-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="invite-modal-title">Invite New Administrators</h2>
+          <p>Send single-use registration links to one or multiple staff emails (max 20 per batch).</p>
+        </div>
+        <button type="button" id="close-invite-modal-btn" class="modal-close-btn" aria-label="Close">×</button>
+      </div>
+
+      <div id="invite-modal-alert" class="alert hidden" role="alert"></div>
+
+      <div class="mode-switch">
+        <button type="button" id="invite-mode-rows" class="mode-btn active">Add Email Rows</button>
+        <button type="button" id="invite-mode-bulk" class="mode-btn">Paste Multiple Emails</button>
+      </div>
+
+      <!-- Mode 1: Dynamic Email Rows -->
+      <div id="invite-rows-wrap">
+        <div id="invite-rows-list" class="email-rows-list"></div>
+        <button type="button" id="add-email-row-btn" class="add-row-btn">+ Add another email</button>
+      </div>
+
+      <!-- Mode 2: Bulk Paste -->
+      <div id="invite-bulk-wrap" class="hidden">
+        <label for="invite-bulk-input">Paste emails (one per line or comma-separated)</label>
+        <textarea
+          id="invite-bulk-input"
+          class="bulk-textarea"
+          rows="5"
+          placeholder="staff1@utem.edu.my&#10;staff2@utem.edu.my&#10;staff3@utem.edu.my"
+        ></textarea>
+      </div>
+
+      <button type="button" id="send-invites-btn" class="primary-btn">
+        <span id="send-invites-text">Send Invitations</span>
+        <span id="send-invites-spinner" class="spinner hidden"></span>
+      </button>
+
+      <!-- Per-email Results Table (with Copy Link + Send via Email fallback) -->
+      <div id="invite-results-section" class="results-section hidden">
+        <h3>Invitation Results</h3>
+        <div class="table-wrap">
+          <table class="data-table compact-table">
+            <thead>
+              <tr>
+                <th>Email</th>
+                <th>Status</th>
+                <th>Details</th>
+                <th>Link</th>
+              </tr>
+            </thead>
+            <tbody id="invite-results-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="security.js"></script>
+  <script src="auth.js"></script>
+  <script src="register.js"></script>
+  <script src="dashboard.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
