@@ -70,9 +70,9 @@ class _MerchantAnalyticsScreenState
   ];
 
   // SecondPlate UI colors.
-  static const Color primaryGreen = Color(0xFF009B70);
-  static const Color darkGreen = Color(0xFF065F46);
-  static const Color lightGreen = Color(0xFFECFDF5);
+  static const Color primaryGreen = Color(0xFF1B5E37);
+  static const Color darkGreen = Color(0xFF124529);
+  static const Color lightGreen = Color(0xFFE8F5E9);
   static const Color backgroundColor = Color(0xFFF7F9FC);
   static const Color textColor = Color(0xFF111827);
   static const Color secondaryText = Color(0xFF6B7280);
@@ -760,7 +760,7 @@ class _MerchantAnalyticsScreenState
 
     switch (paymentStatus) {
       case 'Paid':
-        statusColor = Colors.green;
+        statusColor = primaryGreen;
         break;
 
       case 'Free':
@@ -1153,7 +1153,7 @@ class _MerchantAnalyticsScreenState
               _ledgerValue(
                 'Collected',
                 '$collected',
-                Colors.green,
+                primaryGreen,
               ),
 
               _ledgerValue(
@@ -1464,7 +1464,7 @@ class _MerchantAnalyticsScreenState
               value: '${_summary.listingCount}',
               subtitle: 'Total listings in selected period',
               icon: Icons.restaurant_menu,
-              iconColor: Colors.green,
+              iconColor: primaryGreen,
             ),
 
             _buildStyledKpiCard(
@@ -1579,7 +1579,7 @@ class _MerchantAnalyticsScreenState
       _filteredData,
     );
 
-    const collectedColor = Color(0xFF059669);
+    const collectedColor = primaryGreen;
     const expiredColor = Color(0xFFFF174D);
     const pendingColor = Color(0xFFE5E7EB);
 
@@ -3006,7 +3006,7 @@ class _MerchantAnalyticsScreenState
                         borderRadius:
                         BorderRadius.circular(10),
                         border: Border.all(
-                          color: const Color(0xFF86EFAC),
+                          color: const Color(0xFFA5D6A7),
                         ),
                       ),
                       child: Column(

@@ -32,8 +32,9 @@ class _AdminSustainabilityReportScreenState
 
   String? _errorMessage;
 
-  static const Color green = Color(0xFF059669);
-  static const Color darkGreen = Color(0xFF047857);
+  static const Color green = Color(0xFF1B5E37);
+  static const Color darkGreen = Color(0xFF1B5E37);
+  static const Color lightGreen = Color(0xFFE8F5E9);
   static const Color background = Color(0xFFF7F9FA);
   static const Color navy = Color(0xFF111827);
 
@@ -288,7 +289,7 @@ ${_report.swCorpBenchmarkNote}
                 label: 'Total Food Rescued',
                 icon: Icons.restaurant_outlined,
                 iconColor: green,
-                iconBackground: const Color(0xFFECFDF5),
+                iconBackground: lightGreen,
               ),
             ),
             SizedBox(
@@ -297,8 +298,8 @@ ${_report.swCorpBenchmarkNote}
                 value: 'RM ${_report.merchantRevenueRM.toStringAsFixed(2)}',
                 label: 'Merchant Revenue Recovered',
                 icon: Icons.storefront_outlined,
-                iconColor: const Color(0xFF0D9488),
-                iconBackground: const Color(0xFFF0FDFA),
+                iconColor: green,
+                iconBackground: lightGreen,
               ),
             ),
             SizedBox(
@@ -373,7 +374,7 @@ ${_report.swCorpBenchmarkNote}
           Text(
             _report.swCorpBenchmarkNote,
             style: const TextStyle(
-              color: Color(0xFFD1D5DB),
+              color: Colors.white,
               fontSize: 11,
               height: 1.5,
             ),
@@ -423,7 +424,7 @@ ${_report.swCorpBenchmarkNote}
                   style: const TextStyle(fontSize: 10),
                 ),
                 style: TextButton.styleFrom(
-                  backgroundColor: const Color(0xFFECFDF5),
+                  backgroundColor: lightGreen,
                   foregroundColor: darkGreen,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,

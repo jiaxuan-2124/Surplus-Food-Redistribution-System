@@ -24,6 +24,7 @@ class CustomerImpactService {
           reserved_at
         ''')
         .eq('customer_id', user.id)
+        .eq('reservation_status', 'completed')
         .order('reserved_at', ascending: false);
 
     if (reservations.isEmpty) {
@@ -153,7 +154,9 @@ class CustomerImpactService {
             .toLocal(),
       );
 
-      transactions.add(transaction);
+      if (transaction.isCollected) {
+        transactions.add(transaction);
+      }
     }
 
     // 8. Calculate actual customer impact.
@@ -162,11 +165,9 @@ class CustomerImpactService {
     double totalSpent = 0.0;
 
     for (final transaction in transactions) {
-      if (transaction.isCollected) {
-        mealsRescued += transaction.quantity;
-        moneySaved += transaction.moneySaved;
-        totalSpent += transaction.totalSpent;
-      }
+      mealsRescued += transaction.quantity;
+      moneySaved += transaction.moneySaved;
+      totalSpent += transaction.totalSpent;
     }
 
     // 9.  Return the complete customer report.

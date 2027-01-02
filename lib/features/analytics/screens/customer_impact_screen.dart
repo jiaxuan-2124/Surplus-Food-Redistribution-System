@@ -50,7 +50,11 @@ class _CustomerImpactScreenState extends State<CustomerImpactScreen> {
   static const Color backgroundColor = Color(0xFFF7F9FC);
   static const Color darkText = Color(0xFF10233F);
   static const Color secondaryText = Color(0xFF64748B);
-  static const Color green = Color(0xFF059669);
+
+// SecondPlate theme colors
+  static const Color green = Color(0xFF1B5E37);
+  static const Color lightGreen = Color(0xFFE8F5E9);
+  static const Color greenBorder = Color(0xFFA5D6A7);
 
   String _formatDate(DateTime date) {
     const months = [
@@ -171,8 +175,8 @@ class _CustomerImpactScreenState extends State<CustomerImpactScreen> {
                     Expanded(
                       child: _ImpactCard(
                         icon: Icons.eco_outlined,
-                        iconColor: const Color(0xFF059669),
-                        iconBackground: const Color(0xFFECFDF5),
+                        iconColor: green,
+                        iconBackground: lightGreen,
                         value: '${summary.mealsRescued}',
                         label: 'Meals Rescued',
                       ),
@@ -195,8 +199,8 @@ class _CustomerImpactScreenState extends State<CustomerImpactScreen> {
                     Expanded(
                       child: _ImpactCard(
                         icon: Icons.account_balance_wallet_outlined,
-                        iconColor: const Color(0xFF0D9488),
-                        iconBackground: const Color(0xFFF0FDFA),
+                        iconColor: green,
+                        iconBackground: lightGreen,
                         value: 'RM ${summary.totalSpent.toStringAsFixed(2)}',
                         label: 'Total Spent',
                       ),
@@ -235,7 +239,7 @@ class _CustomerImpactScreenState extends State<CustomerImpactScreen> {
 
                     const Expanded(
                       child: Text(
-                        'Digital Receipts & Orders',
+                        'Collected Food History',
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.bold,
@@ -245,7 +249,7 @@ class _CustomerImpactScreenState extends State<CustomerImpactScreen> {
                     ),
 
                     Text(
-                      '${summary.transactionCount} Transactions',
+                      '${summary.transactionCount} Orders',
                       style: const TextStyle(
                         fontSize: 10,
                         color: secondaryText,
@@ -302,8 +306,8 @@ class _CustomerImpactScreenState extends State<CustomerImpactScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: const Color(0xFFF0FDF4),
-        border: Border.all(color: const Color(0xFF86EFAC)),
+        color: lightGreen,
+        border: Border.all(color: greenBorder),
         borderRadius: BorderRadius.circular(18),
       ),
       child: Column(
@@ -314,7 +318,7 @@ class _CustomerImpactScreenState extends State<CustomerImpactScreen> {
               const Icon(
                 Icons.auto_awesome_outlined,
                 size: 17,
-                color: Color(0xFF047857),
+                color: green,
               ),
 
               const SizedBox(width: 7),
@@ -325,7 +329,7 @@ class _CustomerImpactScreenState extends State<CustomerImpactScreen> {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF065F46),
+                    color: green,
                   ),
                 ),
               ),
@@ -343,7 +347,7 @@ class _CustomerImpactScreenState extends State<CustomerImpactScreen> {
             style: TextStyle(
               fontSize: 11,
               height: 1.6,
-              color: Color(0xFF065F46),
+              color: green,
             ),
           ),
         ],
@@ -366,7 +370,7 @@ class _CustomerImpactScreenState extends State<CustomerImpactScreen> {
           Icon(Icons.receipt_long_outlined, size: 42, color: Color(0xFF94A3B8)),
           SizedBox(height: 12),
           Text(
-            'No transactions yet',
+            'No collected food yet',
             style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.bold,
@@ -375,8 +379,8 @@ class _CustomerImpactScreenState extends State<CustomerImpactScreen> {
           ),
           SizedBox(height: 8),
           Text(
-            'Your food reservations and digital receipts '
-            'will appear here once you place an order.',
+            'Your collected food history will appear here '
+                'once you successfully collect your food.',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 12,
@@ -475,28 +479,10 @@ class _TransactionCard extends StatelessWidget {
 
   const _TransactionCard({required this.transaction, required this.dateText});
 
-  Color _statusColor(String status) {
-    switch (status.toLowerCase()) {
-      case 'collected':
-        return const Color(0xFF047857);
-
-      case 'reserved':
-      case 'pending':
-        return const Color(0xFFB45309);
-
-      case 'cancelled':
-      case 'expired':
-        return const Color(0xFF94A3B8);
-
-      default:
-        return const Color(0xFF64748B);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final status = transaction.displayStatus;
-    final statusColor = _statusColor(status);
+    const statusColor = Color(0xFF1B5E37);
 
     return Padding(
       padding: const EdgeInsets.all(13),
