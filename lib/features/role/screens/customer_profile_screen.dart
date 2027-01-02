@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/role_service.dart';
+import '../../auth/utils/phone_utils.dart';
 
 class CustomerProfileScreen extends StatefulWidget {
   const CustomerProfileScreen({super.key});
@@ -58,7 +59,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
     if (mounted) {
       setState(() {
         _fullNameController.text = fullName;
-        _phoneController.text = phone;
+        _phoneController.text = phoneWithoutCode(phone);
         if (_campusHubs.contains(hub)) {
           _selectedCampusHub = hub;
         }
@@ -76,7 +77,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
     try {
       await RoleService.updateCustomerPreferences(
         fullName: _fullNameController.text.trim(),
-        phone: _phoneController.text.trim(),
+        phone: normalizeMyPhone(_phoneController.text),
         campusHub: _selectedCampusHub,
       );
 
@@ -133,7 +134,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                     ),
                     const SizedBox(height: 18),
 
-                    // User Header Card
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
@@ -221,7 +221,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                     ),
                     const SizedBox(height: 24),
 
-                    // Full Name Field
                     const Text(
                       'Full Name',
                       style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
@@ -242,7 +241,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                     ),
                     const SizedBox(height: 16),
 
-                    // Mobile Contact
                     const Text(
                       'Mobile Contact (for pickup SMS/WhatsApp)',
                       style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
@@ -251,8 +249,18 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                     TextFormField(
                       controller: _phoneController,
                       keyboardType: TextInputType.phone,
+                      inputFormatters: myPhoneInputFormatters,
+                      validator: validateMyPhone,
                       decoration: InputDecoration(
-                        hintText: '+60 12-345 6789',
+                        prefixIcon: Padding(
+                          padding: EdgeInsets.fromLTRB(12, 0, 4, 0),
+                          child: Center(
+                            widthFactor: 1,
+                            child: Text('+60', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
+                          ),
+                        ),
+                        prefixIconConstraints: BoxConstraints(minWidth: 0, minHeight: 0),
+                        hintText: '123456789',
                         filled: true,
                         fillColor: Colors.white,
                         border: OutlineInputBorder(
@@ -263,7 +271,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                     ),
                     const SizedBox(height: 16),
 
-                    // Primary Campus Hub
                     const Text(
                       'Primary Campus Hub',
                       style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
@@ -293,7 +300,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
 
                     const SizedBox(height: 28),
 
-                    // Save Preferences Button
                     SizedBox(
                       width: double.infinity,
                       height: 48,
@@ -319,7 +325,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                     ),
                     const SizedBox(height: 12),
 
-                    // Sign Out / Switch Account Button
                     SizedBox(
                       width: double.infinity,
                       height: 48,

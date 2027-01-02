@@ -4,6 +4,7 @@ import '../widgets/nav_icons.dart';
 import '../services/admin_service.dart';
 import 'admin_approvals_screen.dart';
 import 'admin_accounts_screen.dart';
+import 'admin_locked_accounts_screen.dart';
 import '../../food_listing/screens/admin_listing_moderation_screen.dart';
 
 /// Administrator Main Dashboard with 4 tabs matching the Figma design:
@@ -53,6 +54,7 @@ class _AdminMainScreenState extends State<AdminMainScreen> {
         iconWidget: null,
         note: 'Sustainability & SDG Analytics',
       ),
+      const AdminLockedAccountsScreen(),
       const AdminAccountsScreen(),
     ];
 
@@ -109,6 +111,10 @@ class _AdminMainScreenState extends State<AdminMainScreen> {
                 color: activeColor,
               ),
               label: 'SDG Report',
+            ),
+            const BottomNavigationBarItem(
+              icon: Icon(Icons.lock_clock_outlined),
+              label: 'Locked',
             ),
             BottomNavigationBarItem(
               icon: SecondPlateNavIcons.adminAccounts(color: inactiveColor),

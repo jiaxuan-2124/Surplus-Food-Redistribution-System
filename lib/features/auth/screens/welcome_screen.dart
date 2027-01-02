@@ -1,10 +1,49 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../services/auth_service.dart';
+import '../utils/pending_docs.dart';
+import '../utils/pending_verification.dart';
 import 'login_screen.dart';
 import 'register_screen.dart';
 import 'splash_screen.dart';
+import 'verify_email_screen.dart';
 
-class WelcomeScreen extends StatelessWidget {
+class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({Key? key}) : super(key: key);
+
+  @override
+  State<WelcomeScreen> createState() => _WelcomeScreenState();
+}
+
+class _WelcomeScreenState extends State<WelcomeScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _resumeVerification());
+  }
+
+  Future<void> _resumeVerification() async {
+    if (Supabase.instance.client.auth.currentSession != null) return;
+    final pending = await PendingVerification.load();
+    if (pending == null || !mounted) return;
+    final docs = pending.merchant ? await PendingDocs.load() : null;
+    if (!mounted) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => VerifyEmailScreen(
+          email: pending.email,
+          needDocs: pending.merchant && docs == null,
+          onVerified: docs == null
+              ? null
+              : () => AuthService().uploadMerchantDocs(
+                    hygieneBytes: docs.hygieneBytes,
+                    halalBytes: docs.halalBytes,
+                  ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {

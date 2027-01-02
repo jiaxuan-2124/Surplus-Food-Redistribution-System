@@ -1,8 +1,10 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../services/admin_service.dart';
+import '../services/halal_cert_service.dart';
 import '../services/role_service.dart';
 
 class MerchantProfileScreen extends StatefulWidget {
@@ -17,9 +19,12 @@ class _MerchantProfileScreenState extends State<MerchantProfileScreen> {
   String _approvalStatus = 'pending';
   bool _isLoading = true;
 
-  // Paths of the certificate PDFs the merchant uploaded (null = not uploaded)
   String? _halalPath;
   String? _hygienePath;
+  String _halalStatus = 'approved';
+  String? _halalNote;
+  String? _halalFileName;
+  bool _uploadingHalal = false;
 
   @override
   void initState() {
@@ -31,9 +36,11 @@ class _MerchantProfileScreenState extends State<MerchantProfileScreen> {
     final profile = await RoleService.getUserProfile();
     final status = await RoleService.getMerchantApprovalStatus();
 
-    // The certificate files saved at sign-up (public.merchant_documents)
     String? halalPath;
     String? hygienePath;
+    String halalStatus = 'approved';
+    String? halalNote;
+    String? halalFileName;
     try {
       final uid = Supabase.instance.client.auth.currentUser?.id;
       if (uid != null) {
@@ -44,6 +51,9 @@ class _MerchantProfileScreenState extends State<MerchantProfileScreen> {
             .maybeSingle();
         halalPath = docs?['halal_cert_path'] as String?;
         hygienePath = docs?['hygiene_cert_path'] as String?;
+        halalStatus = (docs?['halal_cert_status'] as String?) ?? 'approved';
+        halalNote = docs?['halal_review_note'] as String?;
+        halalFileName = docs?['halal_file_name'] as String?;
       }
     } catch (e) {
       debugPrint('Could not load certificate files: $e');
@@ -56,13 +66,14 @@ class _MerchantProfileScreenState extends State<MerchantProfileScreen> {
         _halalPath = (halalPath != null && halalPath.isNotEmpty) ? halalPath : null;
         _hygienePath =
             (hygienePath != null && hygienePath.isNotEmpty) ? hygienePath : null;
+        _halalStatus = halalStatus;
+        _halalNote = halalNote;
+        _halalFileName = halalFileName;
         _isLoading = false;
       });
     }
   }
 
-  /// Opens a certificate PDF in the phone's browser / PDF app
-  /// (temporary private link, valid for 5 minutes).
   Future<void> _openCertificate(String path) async {
     final url = await AdminService.getCertificateUrl(path);
     var opened = false;
@@ -103,8 +114,6 @@ class _MerchantProfileScreenState extends State<MerchantProfileScreen> {
     final ssmNo =
         (_profile['ssm_number'] ?? _profile['ssm_no'] ?? '002981842-T')
             .toString();
-    // File names the merchant chose at sign-up (stored with the account)
-    final halalFileName = (_profile['halal_status'] ?? '').toString().trim();
     final hygieneFileName = (_profile['hygiene_cert'] ?? '').toString().trim();
     final phone =
         (_profile['phone'] ?? _profile['phone_number'] ?? '').toString().trim();
@@ -133,7 +142,6 @@ class _MerchantProfileScreenState extends State<MerchantProfileScreen> {
                   ),
                   const SizedBox(height: 18),
 
-                  // Store Header Card
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
@@ -217,7 +225,6 @@ class _MerchantProfileScreenState extends State<MerchantProfileScreen> {
                   ),
                   const SizedBox(height: 20),
 
-                  // Compliance & Food Safety Credentials Card
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
@@ -247,16 +254,10 @@ class _MerchantProfileScreenState extends State<MerchantProfileScreen> {
                         ),
                         const Divider(height: 24),
                         _buildInfoRow('SSM Business No:', ssmNo),
-                        const SizedBox(height: 10),
-                        _buildFileRow(
-                          'JAKIM Halal Cert:',
-                          _halalPath,
-                          halalFileName.isNotEmpty ? halalFileName : 'halal.pdf',
-                        ),
-                        const SizedBox(height: 10),
-                        _buildFileRow(
-                          'Premises Hygiene Cert:',
-                          _hygienePath,
+                        const Divider(height: 20),
+                        _buildHalalRow(),
+                        const Divider(height: 20),
+                        _buildHygieneRow(
                           hygieneFileName.isNotEmpty
                               ? hygieneFileName
                               : 'hygiene.pdf',
@@ -302,7 +303,6 @@ class _MerchantProfileScreenState extends State<MerchantProfileScreen> {
                   ),
                   const SizedBox(height: 20),
 
-                  // Operational Policy (Self-Pickup Only) Card
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
@@ -345,7 +345,6 @@ class _MerchantProfileScreenState extends State<MerchantProfileScreen> {
                   ),
                   const SizedBox(height: 28),
 
-                  // Sign Out / Switch Account Button
                   SizedBox(
                     width: double.infinity,
                     height: 48,
@@ -374,62 +373,328 @@ class _MerchantProfileScreenState extends State<MerchantProfileScreen> {
     );
   }
 
-  /// A certificate row: file name + a View button, or "Not provided".
-  Widget _buildFileRow(String label, String? path, String fileName) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(
-          label,
-          style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+  Future<void> _uploadHalal() async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['pdf'],
+      withData: true,
+    );
+    if (result == null || result.files.single.bytes == null) return;
+
+    setState(() => _uploadingHalal = true);
+    try {
+      await HalalCertService.submit(
+        result.files.single.bytes!,
+        result.files.single.name,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Sent to admin for review'),
+            backgroundColor: Color(0xFF1B5E37),
+          ),
+        );
+      await _loadProfile();
+    } catch (e) {
+      debugPrint('Halal upload failed: $e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Upload failed. Please try again.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+    } finally {
+      if (mounted) setState(() => _uploadingHalal = false);
+    }
+  }
+
+  Widget _smallButton(String text, VoidCallback onTap, MaterialColor color) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(6),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: color.shade50,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: color.shade200),
         ),
-        const SizedBox(width: 12),
-        if (path == null)
+        child: Text(
+          text,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.bold,
+            color: color.shade700,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHalalRow() {
+    final path = _halalPath;
+    final status = _halalStatus;
+    final signupName = (_profile['halal_status'] ?? '').toString().trim();
+    final fileName = (_halalFileName ?? '').isNotEmpty
+        ? _halalFileName!
+        : (signupName.isNotEmpty ? signupName : 'halal.pdf');
+
+    if (_uploadingHalal) {
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            'JAKIM Halal Cert',
+            style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
+          ),
+          Text(
+            'Uploading...',
+            style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+          ),
+        ],
+      );
+    }
+
+    if (path == null) {
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            'JAKIM Halal Cert',
+            style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
+          ),
+          Row(
+            children: [
+              Text(
+                'Not provided',
+                style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
+              ),
+              const SizedBox(width: 8),
+              _smallButton('Upload', _uploadHalal, Colors.green),
+            ],
+          ),
+        ],
+      );
+    }
+
+    String statusText;
+    MaterialColor statusColor;
+    switch (status) {
+      case 'pending':
+        statusText = 'Pending';
+        statusColor = Colors.orange;
+        break;
+      case 'rejected':
+        statusText = 'Rejected';
+        statusColor = Colors.red;
+        break;
+      default:
+        statusText = 'Approved';
+        statusColor = Colors.green;
+    }
+
+    return _docRow(
+      label: 'JAKIM Halal Cert',
+      fileName: fileName,
+      chipText: statusText,
+      chipColor: statusColor,
+      onTap: () => _showDocSheet(
+        title: 'JAKIM Halal Cert',
+        fileName: fileName,
+        path: path,
+        statusText: status == 'pending'
+            ? 'Pending review'
+            : statusText,
+        statusColor: statusColor,
+        note: status == 'rejected' ? _halalNote : null,
+        canReupload: status == 'rejected',
+      ),
+    );
+  }
+
+  Widget _buildHygieneRow(String fileName) {
+    final path = _hygienePath;
+    if (path == null) {
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            'Premises Hygiene Cert',
+            style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
+          ),
           Text(
             'Not provided',
             style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
-          )
-        else
-          Flexible(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                Flexible(
-                  child: Text(
+          ),
+        ],
+      );
+    }
+    return _docRow(
+      label: 'Premises Hygiene Cert',
+      fileName: fileName,
+      chipText: 'Uploaded',
+      chipColor: Colors.green,
+      onTap: () => _showDocSheet(
+        title: 'Premises Hygiene Cert',
+        fileName: fileName,
+        path: path,
+        statusText: 'Uploaded',
+        statusColor: Colors.green,
+        note: null,
+        canReupload: false,
+      ),
+    );
+  }
+
+  Widget _docRow({
+    required String label,
+    required String fileName,
+    required String chipText,
+    required MaterialColor chipColor,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
                     fileName,
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                    ),
+                    style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+              decoration: BoxDecoration(
+                color: chipColor.shade50,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                chipText,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: chipColor.shade800,
+                ),
+              ),
+            ),
+            const SizedBox(width: 2),
+            Icon(Icons.chevron_right, size: 20, color: Colors.grey.shade500),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showDocSheet({
+    required String title,
+    required String fileName,
+    required String path,
+    required String statusText,
+    required MaterialColor statusColor,
+    required String? note,
+    required bool canReupload,
+  }) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  fileName,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
-                const SizedBox(width: 8),
-                InkWell(
-                  borderRadius: BorderRadius.circular(6),
-                  onTap: () => _openCertificate(path),
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: Colors.blue.shade50,
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: Colors.blue.shade200),
-                    ),
-                    child: Text(
-                      'View',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.blue.shade700,
+                const SizedBox(height: 6),
+                Text(
+                  statusText,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: statusColor.shade700,
+                  ),
+                ),
+                if ((note ?? '').isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    'Reason: $note',
+                    style: TextStyle(fontSize: 12, color: Colors.red.shade700),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () {
+                          Navigator.pop(sheetContext);
+                          _openCertificate(path);
+                        },
+                        child: const Text('View'),
                       ),
                     ),
-                  ),
+                    if (canReupload) ...[
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF1B5E37),
+                          ),
+                          onPressed: () {
+                            Navigator.pop(sheetContext);
+                            _uploadHalal();
+                          },
+                          child: const Text(
+                            'Upload again',
+                            style: TextStyle(color: Colors.white),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ],
             ),
           ),
-      ],
+        );
+      },
     );
   }
 
