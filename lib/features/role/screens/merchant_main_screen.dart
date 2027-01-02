@@ -20,7 +20,9 @@ class _MerchantMainScreenState extends State<MerchantMainScreen> {
 
   List<Widget> get _tabs => [
     const MerchantDashboardScreen(),
-    const MerchantQrScanScreen(),
+    MerchantQrScanScreen(
+      isActive: _index == 1,
+    ),
     MerchantAnalyticsScreen(
       isActive: _index == 2,
     ),

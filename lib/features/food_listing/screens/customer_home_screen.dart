@@ -29,7 +29,16 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
 
   final _svc = ListingService();
   final _reservations = ReservationService();
-  late final Stream<List<FoodListing>> _stream = _svc.watchActiveListings();
+  late Stream<List<FoodListing>> _stream = _svc.watchActiveListings();
+
+  Future<void> _refresh() async {
+    await _reservations.releaseExpired();
+    if (!mounted) return;
+    setState(() {
+      _stream = _svc.watchActiveListings();
+    });
+    await Future.delayed(const Duration(milliseconds: 300));
+  }
 
   String _query = '';
   String _category = 'All';
@@ -501,9 +510,13 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                       !l.isExpired && !_isSoldOut(l) && l.campus == campus)
                   .length ??
                   0;
-              return ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
+              return RefreshIndicator(
+                color: _green,
+                onRefresh: _refresh,
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.all(16),
+                  children: [
                   _banner(nearCount, campus),
                   const SizedBox(height: 12),
                   _searchBar(),
@@ -544,7 +557,8 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                                 ? _soldOutHint()
                                 : _openDetails(l),
                           )),
-                ],
+                  ],
+                ),
               );
             },
           ),

@@ -17,8 +17,17 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen> {
   static const _green = Color(0xFF1B5E3B);
 
   final _svc = ListingService();
-  late final Stream<List<FoodListing>> _stream = _svc.watchMyListings();
-  late final Stream<double> _revenueStream = _svc.watchMyRevenue();
+  late Stream<List<FoodListing>> _stream = _svc.watchMyListings();
+  late Stream<double> _revenueStream = _svc.watchMyRevenue();
+
+  Future<void> _refresh() async {
+    if (!mounted) return;
+    setState(() {
+      _stream = _svc.watchMyListings();
+      _revenueStream = _svc.watchMyRevenue();
+    });
+    await Future.delayed(const Duration(milliseconds: 300));
+  }
 
   // Re-checks expiry while the screen is open (the stream doesn't re-emit as time passes)
   Timer? _tick;
@@ -118,9 +127,13 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen> {
               l.displayStatus == ListingStatus.lowStock);
           final portions = live.fold<int>(0, (s, l) => s + l.quantityAvailable);
 
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
+          return RefreshIndicator(
+            color: _green,
+            onRefresh: _refresh,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(16),
+              children: [
               Row(children: [
                 Expanded(
                     child: StatCard(
@@ -171,7 +184,8 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen> {
                 onDelete: () => _confirmDelete(l),
                 onStockChanged: (q) => _changeStock(l, q),
               )),
-            ],
+              ],
+            ),
           );
         },
       ),

@@ -5,7 +5,8 @@ import '../services/pickup_qr_service.dart';
 /// Merchant "QR Scan" tab: scans customer pickup QR passes with the camera
 /// or accepts manual pass code entry (e.g. SFRS-18B6C3) for emulator/fallback.
 class MerchantQrScanScreen extends StatefulWidget {
-  const MerchantQrScanScreen({super.key});
+  final bool isActive;
+  const MerchantQrScanScreen({super.key, this.isActive = true});
 
   @override
   State<MerchantQrScanScreen> createState() => _MerchantQrScanScreenState();
@@ -17,12 +18,42 @@ class _MerchantQrScanScreenState extends State<MerchantQrScanScreen> {
 
   final _svc = PickupQrService();
   final _scannerController = MobileScannerController(
+    autoStart: false,
     detectionSpeed: DetectionSpeed.noDuplicates,
   );
   final _manualController = TextEditingController();
 
   bool _processing = false;
   bool _torchOn = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.isActive) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.isActive) {
+          _scannerController.start().catchError((_) {});
+        }
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant MerchantQrScanScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isActive != oldWidget.isActive) {
+      if (widget.isActive) {
+        if (!_processing) {
+          _scannerController.start().catchError((_) {});
+        }
+      } else {
+        if (_torchOn) {
+          setState(() => _torchOn = false);
+        }
+        _scannerController.stop().catchError((_) {});
+      }
+    }
+  }
 
   static const _months = [
     'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
@@ -62,9 +93,11 @@ class _MerchantQrScanScreenState extends State<MerchantQrScanScreen> {
     } finally {
       if (mounted) {
         setState(() => _processing = false);
-        try {
-          await _scannerController.start();
-        } catch (_) {}
+        if (widget.isActive) {
+          try {
+            await _scannerController.start();
+          } catch (_) {}
+        }
       }
     }
   }
@@ -810,7 +843,7 @@ class _MerchantQrScanScreenState extends State<MerchantQrScanScreen> {
       ),
     );
 
-    if (mounted) {
+    if (mounted && widget.isActive) {
       try {
         await _scannerController.start();
       } catch (_) {}
