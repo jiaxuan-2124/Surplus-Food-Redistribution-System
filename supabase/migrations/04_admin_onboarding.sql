@@ -27,10 +27,10 @@ create policy "Admins can manage admin_invite_codes"
   using (public.is_admin())
   with check (public.is_admin());
 
--- Seed an initial staff invite code (you can change or deactivate this anytime in Supabase)
-insert into public.admin_invite_codes (code, label, max_uses, is_active)
-values ('SECONDPLATE-ADMIN-2026', 'Initial SecondPlate Admin Onboarding Key', 25, true)
-on conflict (code) do nothing;
+-- IMPORTANT: Never hardcode or commit a real admin invite key in this file.
+-- Create private invite keys directly in Supabase SQL Editor or Table Editor, e.g.:
+--   insert into public.admin_invite_codes (code, label, max_uses, is_active, expires_at)
+--   values ('<REPLACE-WITH-RANDOM-SECRET>', 'Staff Onboarding Key', 1, true, now() + interval '24 hours');
 
 --------------------------------------------------------------------------------
 -- 2. RPC: validate_admin_invite_code(p_code)
