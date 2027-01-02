@@ -201,7 +201,7 @@ class _UpdatePasswordScreenState extends State<UpdatePasswordScreen> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          'Enter the 6-digit code sent to\n${widget.userEmail}',
+          'Enter the code sent to\n${widget.userEmail}',
           textAlign: TextAlign.center,
           style: const TextStyle(fontSize: 14, color: Colors.grey),
         ),
@@ -212,7 +212,7 @@ class _UpdatePasswordScreenState extends State<UpdatePasswordScreen> {
           maxLength: 6,
           autofillHints: const [AutofillHints.oneTimeCode],
           decoration: const InputDecoration(
-            labelText: '6-Digit Code',
+            labelText: 'Enter code',
             border: OutlineInputBorder(),
             counterText: '',
           ),

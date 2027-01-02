@@ -2,8 +2,14 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthResponse;
 import '../services/auth_service.dart';
+import '../utils/pending_docs.dart';
+import '../utils/pending_verification.dart';
+import '../utils/phone_utils.dart';
+import '../utils/ssm_utils.dart';
 import 'login_screen.dart';
+import 'verify_email_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({Key? key}) : super(key: key);
@@ -16,26 +22,22 @@ class RegisterScreenState extends State<RegisterScreen> {
   final AuthService _authService = AuthService();
   final _formKey = GlobalKey<FormState>();
 
-  // 0 = Customer, 1 = F&B Merchant
   int _selectedRoleIndex = 0;
   bool _isLoading = false;
   bool _obscurePassword = true;
   bool _agreedToTerms = false;
 
-  // File upload state for merchant certificates
-  String? _jakimFileName; // optional
-  String? _hygieneFileName; // required
+  String? _jakimFileName;
+  String? _hygieneFileName;
   bool _hygieneError = false;
   Uint8List? _jakimBytes;
   Uint8List? _hygieneBytes;
 
-  // Customer Controllers
   final _fullNameController = TextEditingController();
   final _studentPhoneController = TextEditingController();
   final _studentEmailController = TextEditingController();
   String _selectedStudentHub = 'UTeM Kampus Induk (Durian Tunggal)';
 
-  // Merchant Controllers
   final _businessNameController = TextEditingController();
   final _ownerNameController = TextEditingController();
   final _ssmController = TextEditingController();
@@ -44,7 +46,6 @@ class RegisterScreenState extends State<RegisterScreen> {
   final _merchantPhoneController = TextEditingController();
   String _selectedMerchantHub = 'UTeM Kampus Induk (Durian Tunggal)';
 
-  // Password Controller
   final _passwordController = TextEditingController();
 
   final List<String> _campusHubs = [
@@ -67,7 +68,6 @@ class RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
-  // Bolds section headings like "1. Purpose" and item labels like "Food quality:"
   Widget _buildPolicyContent(String content) {
     final headingRegex = RegExp(r'^\d+\.\s+[^:]{1,45}$');
     final labelRegex = RegExp(r'^(\d+\.\s+)([^:]{1,40}:)(\s.*)$');
@@ -88,7 +88,6 @@ class RegisterScreenState extends State<RegisterScreen> {
       final newline = isLast ? '' : '\n';
 
       if (headingRegex.hasMatch(trimmed) && !trimmed.endsWith('.')) {
-        // Section heading
         spans.add(TextSpan(
           text: '$line$newline',
           style: const TextStyle(
@@ -98,7 +97,6 @@ class RegisterScreenState extends State<RegisterScreen> {
           ),
         ));
       } else if (labelRegex.hasMatch(trimmed)) {
-        // Numbered item with a bold label
         final m = labelRegex.firstMatch(trimmed)!;
         spans.add(TextSpan(text: m.group(1)));
         spans.add(TextSpan(
@@ -192,7 +190,6 @@ class RegisterScreenState extends State<RegisterScreen> {
   void _submitForm() async {
     if (!_formKey.currentState!.validate()) return;
 
-    // Merchant must upload the Premises Hygiene Certificate
     if (_selectedRoleIndex == 1 &&
         (_hygieneFileName == null || _hygieneBytes == null)) {
       setState(() => _hygieneError = true);
@@ -218,39 +215,84 @@ class RegisterScreenState extends State<RegisterScreen> {
     setState(() => _isLoading = true);
 
     try {
-      if (_selectedRoleIndex == 0) {
-        // Customer Registration
-        await _authService.signUpStudent(
+      final isStudent = _selectedRoleIndex == 0;
+      final email = (isStudent
+              ? _studentEmailController.text
+              : _merchantEmailController.text)
+          .trim();
+
+      final AuthResponse response;
+      if (isStudent) {
+        response = await _authService.signUpStudent(
           fullName: _fullNameController.text.trim(),
           matricNo: '',
-          phone: _studentPhoneController.text.trim(),
-          email: _studentEmailController.text.trim(),
+          phone: normalizeMyPhone(_studentPhoneController.text),
+          email: email,
           campusHub: _selectedStudentHub,
           password: _passwordController.text.trim(),
         );
       } else {
-        // Merchant Registration
-        await _authService.signUpMerchant(
+        response = await _authService.signUpMerchant(
           businessName: _businessNameController.text.trim(),
           ownerName: _ownerNameController.text.trim(),
-          ssmNumber: _ssmController.text.trim(),
+          ssmNumber: normalizeSsm(_ssmController.text),
           halalStatus: _jakimFileName ?? _halalCertController.text.trim(),
           hygieneCert: _hygieneFileName!,
           halalBytes: _jakimBytes,
           hygieneBytes: _hygieneBytes!,
-          email: _merchantEmailController.text.trim(),
-          phone: _merchantPhoneController.text.trim(),
+          email: email,
+          phone: normalizeMyPhone(_merchantPhoneController.text),
           campusHub: _selectedMerchantHub,
           password: _passwordController.text.trim(),
         );
       }
 
+      if (AuthService.isDuplicateSignup(response)) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'This email is already registered. Please sign in instead.',
+            ),
+            backgroundColor: Colors.red,
+          ),
+        );
+        return;
+      }
+
       if (!mounted) return;
+
+      if (response.session == null) {
+        final hygiene = _hygieneBytes;
+        final halal = _jakimBytes;
+        await PendingVerification.save(email, merchant: !isStudent);
+        if (isStudent || hygiene == null) {
+          await PendingDocs.clear();
+        } else {
+          await PendingDocs.save(hygieneBytes: hygiene, halalBytes: halal);
+        }
+        if (!mounted) return;
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => VerifyEmailScreen(
+              email: email,
+              onVerified: isStudent || hygiene == null
+                  ? null
+                  : () => _authService.uploadMerchantDocs(
+                        hygieneBytes: hygiene,
+                        halalBytes: halal,
+                      ),
+            ),
+          ),
+        );
+        return;
+      }
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Account created! Please verify your email if required.',
+            'Account created! Please log in.',
           ),
           backgroundColor: Color(0xFF1B5E37),
         ),
@@ -265,7 +307,6 @@ class RegisterScreenState extends State<RegisterScreen> {
     } catch (e) {
       if (!mounted) return;
 
-      // Keep the real error in the debug console, show a friendly one to the user.
       debugPrint('Sign up error: $e');
       final raw = e.toString().toLowerCase();
 
@@ -367,9 +408,6 @@ class RegisterScreenState extends State<RegisterScreen> {
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // POLICY TEXTS
-  // ---------------------------------------------------------------------------
 
   static const String _safetyRules = '''1. Purpose
 SecondPlate connects food merchants with customers to help reduce food waste by making surplus food available at discounted prices or for free. These rules help ensure that food listed on SecondPlate is handled responsibly and that users understand their responsibilities.
@@ -518,7 +556,6 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Branding Header
                 Center(
                   child: RichText(
                     text: const TextSpan(
@@ -557,7 +594,6 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
                 ),
                 const SizedBox(height: 20),
 
-                // Role Toggle Selector
                 Container(
                   padding: const EdgeInsets.all(4),
                   decoration: BoxDecoration(
@@ -575,13 +611,11 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
                 ),
                 const SizedBox(height: 24),
 
-                // Form Fields Based on Selected Role
                 if (_selectedRoleIndex == 0)
                   ..._buildStudentFields(primaryColor)
                 else
                   ..._buildMerchantFields(primaryColor),
 
-                // Password Field & Requirements
                 const SizedBox(height: 14),
                 const Text(
                   'Create Password *',
@@ -599,7 +633,6 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
                   autofillHints: const [AutofillHints.newPassword],
                   onChanged: (val) => setState(() {}),
                   decoration: InputDecoration(
-                    hintText: 'At least 8 chars, 1 uppercase, 1 symbol',
                     border: const OutlineInputBorder(),
                     suffixIcon: IconButton(
                       icon: Icon(
@@ -653,7 +686,6 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
                 ),
                 const SizedBox(height: 16),
 
-                // Terms & Conditions with interactive policy popups
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -705,7 +737,6 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
                 ),
                 const SizedBox(height: 20),
 
-                // Submit Button
                 SizedBox(
                   width: double.infinity,
                   height: 50,
@@ -735,7 +766,6 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
                 ),
                 const SizedBox(height: 16),
 
-                // Switch to Login
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -772,7 +802,6 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
     );
   }
 
-  // Customer Fields with Validations
   List<Widget> _buildStudentFields(Color primaryColor) {
     return [
       const Text(
@@ -783,7 +812,6 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
       TextFormField(
         controller: _fullNameController,
         decoration: const InputDecoration(
-          hintText: 'e.g. Muhammad Syafiq',
           border: OutlineInputBorder(),
         ),
         validator: (v) {
@@ -803,17 +831,19 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
       TextFormField(
         controller: _studentPhoneController,
         keyboardType: TextInputType.phone,
+        inputFormatters: myPhoneInputFormatters,
         decoration: const InputDecoration(
-          hintText: '+60123456789',
+          prefixIcon: Padding(
+            padding: EdgeInsets.fromLTRB(12, 0, 4, 0),
+            child: Center(
+              widthFactor: 1,
+              child: Text('+60', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
+            ),
+          ),
+          prefixIconConstraints: BoxConstraints(minWidth: 0, minHeight: 0),
           border: OutlineInputBorder(),
         ),
-        validator: (v) {
-          if (v == null || v.isEmpty) return 'Enter phone';
-          if (!RegExp(r'^\+60\d{9,10}$').hasMatch(v)) {
-            return 'Must start with +60 and 9-10 digits';
-          }
-          return null;
-        },
+        validator: validateMyPhone,
       ),
       const SizedBox(height: 14),
       const Text(
@@ -825,7 +855,6 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
         controller: _studentEmailController,
         keyboardType: TextInputType.emailAddress,
         decoration: const InputDecoration(
-          hintText: 'name@example.com',
           border: OutlineInputBorder(),
         ),
         validator: (v) {
@@ -863,7 +892,6 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
     ];
   }
 
-  // Reusable PDF upload box
   Widget _buildPdfUploadBox({
     required String? fileName,
     required VoidCallback onTap,
@@ -913,7 +941,6 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
     );
   }
 
-  // Merchant Fields with Validations & File Upload
   List<Widget> _buildMerchantFields(Color primaryColor) {
     return [
       const Text(
@@ -924,7 +951,6 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
       TextFormField(
         controller: _businessNameController,
         decoration: const InputDecoration(
-          hintText: 'e.g. Warung Kandar Gate B UTeM',
           border: OutlineInputBorder(),
         ),
         validator: (v) => (v == null || v.isEmpty) ? 'Enter business name' : null,
@@ -948,7 +974,6 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
                 TextFormField(
                   controller: _ownerNameController,
                   decoration: const InputDecoration(
-                    hintText: 'Encik Ahmad',
                     border: OutlineInputBorder(),
                   ),
                   validator: (v) {
@@ -977,12 +1002,12 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
                 const SizedBox(height: 6),
                 TextFormField(
                   controller: _ssmController,
+                  textCapitalization: TextCapitalization.characters,
+                  inputFormatters: ssmInputFormatters,
                   decoration: const InputDecoration(
-                    hintText: '002984120-T',
                     border: OutlineInputBorder(),
                   ),
-                  validator: (v) =>
-                      (v == null || v.isEmpty) ? 'Enter SSM no' : null,
+                  validator: validateSsm,
                 ),
               ],
             ),
@@ -991,7 +1016,6 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
       ),
       const SizedBox(height: 14),
 
-      // JAKIM Halal Certificate (OPTIONAL)
       const Text(
         'JAKIM Halal Cert (optional)',
         style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
@@ -1019,7 +1043,6 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
       ),
       const SizedBox(height: 14),
 
-      // Premises Hygiene Certificate (REQUIRED)
       const Text(
         'Premises Hygiene Certificate *',
         style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
@@ -1076,7 +1099,6 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
                   controller: _merchantEmailController,
                   keyboardType: TextInputType.emailAddress,
                   decoration: const InputDecoration(
-                    hintText: 'merchant@gmail.com',
                     border: OutlineInputBorder(),
                   ),
                   validator: (v) =>
@@ -1101,17 +1123,19 @@ By registering for and using SecondPlate, users acknowledge this Food Hygiene Po
                 TextFormField(
                   controller: _merchantPhoneController,
                   keyboardType: TextInputType.phone,
+                  inputFormatters: myPhoneInputFormatters,
                   decoration: const InputDecoration(
-                    hintText: '+60123456789',
+                    prefixIcon: Padding(
+                      padding: EdgeInsets.fromLTRB(12, 0, 4, 0),
+                      child: Center(
+                        widthFactor: 1,
+                        child: Text('+60', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
+                      ),
+                    ),
+                    prefixIconConstraints: BoxConstraints(minWidth: 0, minHeight: 0),
                     border: OutlineInputBorder(),
                   ),
-                  validator: (v) {
-                    if (v == null || v.isEmpty) return 'Enter phone';
-                    if (!RegExp(r'^\+60\d{9,10}$').hasMatch(v)) {
-                      return 'Must start with +60 and 9-10 digits';
-                    }
-                    return null;
-                  },
+                  validator: validateMyPhone,
                 ),
               ],
             ),
