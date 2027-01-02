@@ -182,19 +182,23 @@
               }, 1800);
             },
           });
-          const mailtoLink = S.el("a", {
-            className: "mini-btn mini-btn-outline",
-            href: S.buildMailtoUrl(r.email, r.invite_url),
-            text: "Send via Email",
-          });
           actionsCell.appendChild(copyBtn);
-          actionsCell.appendChild(mailtoLink);
+
+          // Only show manual mailto fallback if automatic Gmail SMTP failed
+          if (!r.email_sent) {
+            const mailtoLink = S.el("a", {
+              className: "mini-btn mini-btn-outline",
+              href: S.buildMailtoUrl(r.email, r.invite_url),
+              text: "Send via Email",
+            });
+            actionsCell.appendChild(mailtoLink);
+          }
         } else {
           actionsCell.textContent = "—";
         }
 
         const noteText = r.email_sent
-          ? "Sent via Gmail SMTP"
+          ? `Invitation email sent to ${r.email} (check Inbox or Spam).`
           : r.email_error || r.message || "";
 
         const tr = S.el("tr", {}, [
@@ -205,6 +209,11 @@
         ]);
         resultsBody.appendChild(tr);
       });
+
+      // Scroll results into view so the admin immediately sees delivery feedback
+      try {
+        resultsSection.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      } catch (_) {}
     }
 
     // Multi-email row controls
@@ -299,12 +308,14 @@
       try {
         const res = await dispatchInvites({ mode: "create", emails });
         renderInviteResults(res.results);
-        const emailedCount = res.results.filter((r) => r.email_sent).length;
+        const emailedRows = res.results.filter((r) => r.email_sent);
+        const emailedCount = emailedRows.length;
         const createdCount = res.results.filter((r) => r.status === "created").length;
         if (emailedCount > 0) {
+          const sentList = emailedRows.map((r) => r.email).join(", ");
           S.showAlert(
             modalAlert,
-            `Sent ${emailedCount} invitation email(s) via Google Mail Server.`,
+            `Invitation email sent to ${sentList}. Ask them to check their Inbox (or Spam folder).`,
             "success"
           );
         } else if (createdCount > 0) {

@@ -1034,6 +1034,7 @@ input:focus,
 
 .mini-btn-outline:hover {
   background: var(--mint-bg);
+  color: var(--green-dark);
 }
 
 .mini-btn-danger {
