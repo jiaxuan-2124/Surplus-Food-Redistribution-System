@@ -308,6 +308,47 @@ class _MerchantQrScanScreenState extends State<MerchantQrScanScreen> {
     } catch (_) {}
 
     if (!mounted) return;
+
+    DateTimeRange? selectedRange;
+    TimeOfDay? fromTime;
+    TimeOfDay? toTime;
+    Future<List<PickupVerificationResult>> historyFuture =
+        _svc.fetchScanHistory();
+
+    bool isSameDay(DateTime a, DateTime b) =>
+        a.year == b.year && a.month == b.month && a.day == b.day;
+
+    String formatRangeLabel(DateTimeRange r) => isSameDay(r.start, r.end)
+        ? _formatDateHeader(r.start)
+        : '${_formatDateHeader(r.start)} – ${_formatDateHeader(r.end)}';
+
+    Future<List<PickupVerificationResult>> loadFiltered() {
+      if (selectedRange == null) return _svc.fetchScanHistory();
+      final s = selectedRange!.start;
+      final e = selectedRange!.end;
+      final start = DateTime(
+        s.year,
+        s.month,
+        s.day,
+        fromTime?.hour ?? 0,
+        fromTime?.minute ?? 0,
+        0,
+      );
+      final end = DateTime(
+        e.year,
+        e.month,
+        e.day,
+        toTime?.hour ?? 23,
+        toTime?.minute ?? 59,
+        59,
+        999,
+      );
+      return _svc.fetchScanHistory(from: start, to: end);
+    }
+
+    String formatTod(TimeOfDay t) =>
+        '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -315,79 +356,333 @@ class _MerchantQrScanScreenState extends State<MerchantQrScanScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
-      builder: (ctx) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.72,
-        minChildSize: 0.45,
-        maxChildSize: 0.92,
-        builder: (_, scrollController) => FutureBuilder<List<PickupVerificationResult>>(
-          future: _svc.fetchScanHistory(),
-          builder: (context, snap) {
-            final items = snap.data ?? const <PickupVerificationResult>[];
-            return Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 12, 10),
-                  child: Row(
+      builder: (ctx) => StatefulBuilder(
+        builder: (sheetCtx, setSheetState) {
+          Future<void> openDateTimeFilter() async {
+            final now = DateTime.now();
+            DateTimeRange tempRange = selectedRange ??
+                DateTimeRange(
+                  start: DateTime(now.year, now.month, now.day),
+                  end: DateTime(now.year, now.month, now.day),
+                );
+            TimeOfDay? tempFrom = fromTime;
+            TimeOfDay? tempTo = toTime;
+
+            final applied = await showDialog<bool>(
+              context: sheetCtx,
+              builder: (dCtx) => StatefulBuilder(
+                builder: (dCtx, setDialogState) => AlertDialog(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  title: const Text(
+                    'Filter by Date & Time',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
+                  ),
+                  content: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.history, color: _green, size: 22),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Scanner History${snap.hasData ? ' (${items.length})' : ''}',
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFF111827),
+                      const Text(
+                        'Date or Date Range',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.black54,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      InkWell(
+                        onTap: () async {
+                          final picked = await showDateRangePicker(
+                            context: dCtx,
+                            initialDateRange: tempRange,
+                            firstDate: DateTime(2024),
+                            lastDate:
+                                DateTime.now().add(const Duration(days: 1)),
+                            helpText: 'Select date or date range',
+                          );
+                          if (picked != null) {
+                            setDialogState(() => tempRange = picked);
+                          }
+                        },
+                        borderRadius: BorderRadius.circular(10),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 11),
+                          decoration: BoxDecoration(
+                            border: Border.all(color: Colors.grey.shade300),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.date_range,
+                                  size: 16, color: _green),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  formatRangeLabel(tempRange),
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 13.5),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
-                      IconButton(
-                        icon: const Icon(Icons.close, color: Colors.black54),
-                        onPressed: () => Navigator.pop(ctx),
+                      const SizedBox(height: 14),
+                      const Text(
+                        'Time Range (Optional)',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.black54,
+                        ),
                       ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              icon: const Icon(Icons.schedule, size: 15),
+                              label: Text(
+                                tempFrom == null
+                                    ? 'From'
+                                    : formatTod(tempFrom!),
+                                style: const TextStyle(fontSize: 13),
+                              ),
+                              onPressed: () async {
+                                final t = await showTimePicker(
+                                  context: dCtx,
+                                  initialTime: tempFrom ??
+                                      const TimeOfDay(hour: 8, minute: 0),
+                                );
+                                if (t != null) {
+                                  setDialogState(() => tempFrom = t);
+                                }
+                              },
+                            ),
+                          ),
+                          const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 6),
+                            child: Text('–'),
+                          ),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              icon: const Icon(Icons.schedule, size: 15),
+                              label: Text(
+                                tempTo == null ? 'To' : formatTod(tempTo!),
+                                style: const TextStyle(fontSize: 13),
+                              ),
+                              onPressed: () async {
+                                final t = await showTimePicker(
+                                  context: dCtx,
+                                  initialTime: tempTo ??
+                                      const TimeOfDay(hour: 22, minute: 0),
+                                );
+                                if (t != null) {
+                                  setDialogState(() => tempTo = t);
+                                }
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (tempFrom != null || tempTo != null)
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                            onPressed: () => setDialogState(() {
+                              tempFrom = null;
+                              tempTo = null;
+                            }),
+                            child: const Text(
+                              'Use whole day',
+                              style: TextStyle(fontSize: 12, color: _green),
+                            ),
+                          ),
+                        ),
                     ],
                   ),
+                  actions: [
+                    if (selectedRange != null)
+                      TextButton(
+                        onPressed: () {
+                          selectedRange = null;
+                          fromTime = null;
+                          toTime = null;
+                          Navigator.pop(dCtx, true);
+                        },
+                        child: Text('Clear',
+                            style: TextStyle(color: Colors.red.shade700)),
+                      ),
+                    TextButton(
+                      onPressed: () => Navigator.pop(dCtx, false),
+                      child: const Text('Cancel'),
+                    ),
+                    FilledButton(
+                      style: FilledButton.styleFrom(backgroundColor: _green),
+                      onPressed: () {
+                        selectedRange = tempRange;
+                        fromTime = tempFrom;
+                        toTime = tempTo;
+                        Navigator.pop(dCtx, true);
+                      },
+                      child: const Text('Apply'),
+                    ),
+                  ],
                 ),
-                Divider(height: 1, color: Colors.grey.shade200),
-                Expanded(
-                  child: snap.connectionState == ConnectionState.waiting
-                      ? const Center(
-                          child: CircularProgressIndicator(color: _green),
-                        )
-                      : snap.hasError
-                          ? Center(
-                              child: Padding(
-                                padding: const EdgeInsets.all(24),
-                                child: Text(
-                                  'Could not load scan history.',
-                                  style: TextStyle(color: Colors.grey.shade700),
-                                ),
+              ),
+            );
+
+            if (applied == true) {
+              setSheetState(() {
+                historyFuture = loadFiltered();
+              });
+            }
+          }
+
+          final hasFilter = selectedRange != null;
+          final filterSummary = !hasFilter
+              ? ''
+              : (fromTime == null && toTime == null)
+                  ? formatRangeLabel(selectedRange!)
+                  : '${formatRangeLabel(selectedRange!)} · ${fromTime != null ? formatTod(fromTime!) : '00:00'}–${toTime != null ? formatTod(toTime!) : '23:59'}';
+
+          return DraggableScrollableSheet(
+            expand: false,
+            initialChildSize: 0.72,
+            minChildSize: 0.45,
+            maxChildSize: 0.92,
+            builder: (_, scrollController) =>
+                FutureBuilder<List<PickupVerificationResult>>(
+              future: historyFuture,
+              builder: (context, snap) {
+                final items = snap.data ?? const <PickupVerificationResult>[];
+                return Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 14, 12, 10),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.history, color: _green, size: 22),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Scanner History${snap.hasData ? ' (${items.length})' : ''}',
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF111827),
                               ),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Filter by date & time',
+                            icon: Icon(
+                              Icons.calendar_month_outlined,
+                              color: hasFilter ? _green : Colors.black54,
+                            ),
+                            style: hasFilter
+                                ? IconButton.styleFrom(
+                                    backgroundColor: const Color(0xFFD5EFDF),
+                                  )
+                                : null,
+                            onPressed: openDateTimeFilter,
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.close, color: Colors.black54),
+                            onPressed: () => Navigator.pop(ctx),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (hasFilter)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFD5EFDF),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.event,
+                                      size: 14, color: _green),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    filterSummary,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: _green,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  GestureDetector(
+                                    onTap: () => setSheetState(() {
+                                      selectedRange = null;
+                                      fromTime = null;
+                                      toTime = null;
+                                      historyFuture = _svc.fetchScanHistory();
+                                    }),
+                                    child: const Icon(Icons.close,
+                                        size: 15, color: _green),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    Divider(height: 1, color: Colors.grey.shade200),
+                    Expanded(
+                      child: snap.connectionState == ConnectionState.waiting
+                          ? const Center(
+                              child: CircularProgressIndicator(color: _green),
                             )
-                          : items.isEmpty
+                          : snap.hasError
                               ? Center(
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.qr_code_2,
-                                        size: 52,
-                                        color: Colors.grey.shade400,
-                                      ),
-                                      const SizedBox(height: 10),
-                                      Text(
-                                        'No verified pickups yet.',
-                                        style: TextStyle(
-                                          color: Colors.grey.shade600,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ],
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(24),
+                                    child: Text(
+                                      'Could not load scan history.',
+                                      style:
+                                          TextStyle(color: Colors.grey.shade700),
+                                    ),
                                   ),
                                 )
-                              : Builder(
-                                  builder: (_) {
+                              : items.isEmpty
+                                  ? Center(
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.qr_code_2,
+                                            size: 52,
+                                            color: Colors.grey.shade400,
+                                          ),
+                                          const SizedBox(height: 10),
+                                          Text(
+                                            hasFilter
+                                                ? 'No scans found for $filterSummary.'
+                                                : 'No verified pickups yet.',
+                                            style: TextStyle(
+                                              color: Colors.grey.shade600,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    )
+                                  : Builder(
+                                      builder: (_) {
                                     // Group scans by exact date (e.g. "9 Dec 2026"), newest first
                                     final grouped = <String, List<PickupVerificationResult>>{};
                                     for (final r in items) {
@@ -510,6 +805,8 @@ class _MerchantQrScanScreenState extends State<MerchantQrScanScreen> {
             );
           },
         ),
+      );
+        },
       ),
     );
 

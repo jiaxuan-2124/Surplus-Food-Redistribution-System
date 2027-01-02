@@ -100,13 +100,72 @@ class StartupGate extends StatefulWidget {
   State<StartupGate> createState() => _StartupGateState();
 }
 
-class _StartupGateState extends State<StartupGate> {
+class _StartupGateState extends State<StartupGate>
+    with SingleTickerProviderStateMixin {
   bool _showWelcome = false;
+  late final AnimationController _splashCtrl;
+  late final Animation<double> _logoFade;
+  late final Animation<double> _logoScale;
+  late final Animation<double> _titleFade;
+  late final Animation<Offset> _titleSlide;
+  late final Animation<double> _taglineFade;
+  late final Animation<Offset> _taglineSlide;
 
   @override
   void initState() {
     super.initState();
+    _splashCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1150),
+    );
+
+    _logoFade = CurvedAnimation(
+      parent: _splashCtrl,
+      curve: const Interval(0.0, 0.55, curve: Curves.easeOut),
+    );
+    _logoScale = Tween<double>(begin: 0.82, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _splashCtrl,
+        curve: const Interval(0.0, 0.62, curve: Curves.easeOutBack),
+      ),
+    );
+
+    _titleFade = CurvedAnimation(
+      parent: _splashCtrl,
+      curve: const Interval(0.25, 0.75, curve: Curves.easeOut),
+    );
+    _titleSlide = Tween<Offset>(
+      begin: const Offset(0, 0.3),
+      end: Offset.zero,
+    ).animate(
+      CurvedAnimation(
+        parent: _splashCtrl,
+        curve: const Interval(0.25, 0.75, curve: Curves.easeOutCubic),
+      ),
+    );
+
+    _taglineFade = CurvedAnimation(
+      parent: _splashCtrl,
+      curve: const Interval(0.48, 0.95, curve: Curves.easeOut),
+    );
+    _taglineSlide = Tween<Offset>(
+      begin: const Offset(0, 0.35),
+      end: Offset.zero,
+    ).animate(
+      CurvedAnimation(
+        parent: _splashCtrl,
+        curve: const Interval(0.48, 0.95, curve: Curves.easeOutCubic),
+      ),
+    );
+
+    _splashCtrl.forward();
     _check();
+  }
+
+  @override
+  void dispose() {
+    _splashCtrl.dispose();
+    super.dispose();
   }
 
   void _goWelcome({String? message}) {
@@ -128,10 +187,12 @@ class _StartupGateState extends State<StartupGate> {
   }
 
   Future<void> _check() async {
+    final minSplash = Future.delayed(const Duration(milliseconds: 1550));
     final auth = Supabase.instance.client.auth;
 
     // 1. No saved login
     if (auth.currentSession == null) {
+      await minSplash;
       _goWelcome();
       return;
     }
@@ -143,6 +204,7 @@ class _StartupGateState extends State<StartupGate> {
       // Offline: trust the saved login and carry on.
     } on AuthException {
       await auth.signOut();
+      await minSplash;
       _goWelcome();
       return;
     } catch (_) {
@@ -151,6 +213,7 @@ class _StartupGateState extends State<StartupGate> {
 
     final user = auth.currentUser;
     if (user == null) {
+      await minSplash;
       _goWelcome();
       return;
     }
@@ -158,6 +221,7 @@ class _StartupGateState extends State<StartupGate> {
     // Social login users who have not finished their profile yet
     final hasRole = user.userMetadata?['role'] != null;
     if (!hasRole) {
+      await minSplash;
       if (!mounted) return;
       Navigator.pushAndRemoveUntil(
         context,
@@ -172,6 +236,7 @@ class _StartupGateState extends State<StartupGate> {
       if (await RoleService.isAccountDeactivated()) {
         final reason = await RoleService.getLatestSuspensionReason();
         await auth.signOut();
+        await minSplash;
         _goWelcome(
           message: (reason != null && reason.isNotEmpty)
               ? 'Account suspended: $reason. Please contact the administrator.'
@@ -184,6 +249,7 @@ class _StartupGateState extends State<StartupGate> {
     }
 
     // 4. All good: go to the user's home screen
+    await minSplash;
     if (!mounted) return;
     RoleService.navigateToRoleHome(context, openProfile: false);
   }
@@ -191,10 +257,73 @@ class _StartupGateState extends State<StartupGate> {
   @override
   Widget build(BuildContext context) {
     if (_showWelcome) return const WelcomeScreen();
-    // Short loading screen while the checks run
-    return const Scaffold(
-      backgroundColor: Color(0xFF0F3822),
-      body: Center(child: CircularProgressIndicator(color: Colors.white)),
+    // Animated SecondPlate splash screen matching the native launch background
+    return Scaffold(
+      backgroundColor: const Color(0xFFFDFBEF),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              FadeTransition(
+                opacity: _logoFade,
+                child: ScaleTransition(
+                  scale: _logoScale,
+                  child: Image.asset(
+                    'assets/logo.png',
+                    width: 190,
+                    height: 190,
+                    fit: BoxFit.contain,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              FadeTransition(
+                opacity: _titleFade,
+                child: SlideTransition(
+                  position: _titleSlide,
+                  child: RichText(
+                    text: const TextSpan(
+                      style: TextStyle(
+                        fontSize: 36,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.8,
+                      ),
+                      children: [
+                        TextSpan(
+                          text: 'Second',
+                          style: TextStyle(color: Color(0xFF144D29)),
+                        ),
+                        TextSpan(
+                          text: 'Plate',
+                          style: TextStyle(color: Color(0xFF64A338)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              FadeTransition(
+                opacity: _taglineFade,
+                child: SlideTransition(
+                  position: _taglineSlide,
+                  child: const Text(
+                    'Give Food a Second Chance.',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      color: Color(0xFF1B432C),
+                      letterSpacing: 0.2,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

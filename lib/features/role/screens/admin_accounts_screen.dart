@@ -19,10 +19,18 @@ class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
   bool _isLoading = true;
   final Set<String> _processingIds = {};
 
-  static const List<String> _presetReasons = [
+  static const List<String> _merchantPresetReasons = [
     'Selling expired or unsafe food',
-    'Fake or misleading food_listing',
+    'Fake or misleading food listing',
+    'Invalid or expired hygiene certificate',
+    'Repeated order cancellations or unfulfilled pickups',
+    'Abusive behaviour / policy violation',
+  ];
+
+  static const List<String> _customerPresetReasons = [
     'Repeated no-show pickups',
+    'Abuse of free food reservations',
+    'Fake or fraudulent refund requests',
     'Abusive behaviour / policy violation',
   ];
 
@@ -115,9 +123,11 @@ class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
     return '$day $month $year, $hour12:$min $amPm';
   }
 
-  Future<String?> _promptSuspensionReason(String fullName) async {
+  Future<String?> _promptSuspensionReason(String fullName, String role) async {
     final reasonCtrl = TextEditingController();
     final formKey = GlobalKey<FormState>();
+    final isMerchant = role.toLowerCase() == 'merchant';
+    final presets = isMerchant ? _merchantPresetReasons : _customerPresetReasons;
 
     return showDialog<String>(
       context: context,
@@ -128,9 +138,9 @@ class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
               ),
-              title: const Text(
-                'Suspend Account',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              title: Text(
+                isMerchant ? 'Suspend Merchant' : 'Suspend Customer',
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
               content: SingleChildScrollView(
                 child: Form(
@@ -148,9 +158,11 @@ class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
                         ),
                       ),
                       const SizedBox(height: 12),
-                      const Text(
-                        'Quick Reasons:',
-                        style: TextStyle(
+                      Text(
+                        isMerchant
+                            ? 'Quick Reasons (Merchant):'
+                            : 'Quick Reasons (Customer):',
+                        style: const TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
                         ),
@@ -159,7 +171,7 @@ class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
                       Wrap(
                         spacing: 6,
                         runSpacing: 6,
-                        children: _presetReasons.map((preset) {
+                        children: presets.map((preset) {
                           final isSelected = reasonCtrl.text.trim() == preset;
                           return InkWell(
                             onTap: () {
@@ -261,11 +273,12 @@ class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
   Future<void> _toggleSuspendUser(Map<String, dynamic> u, bool suspend) async {
     final userId = u['user_id']?.toString() ?? '';
     final fullName = (u['full_name'] ?? 'this user').toString();
+    final role = (u['role'] ?? 'customer').toString();
     if (userId.isEmpty) return;
 
     String? suspensionReason;
     if (suspend) {
-      suspensionReason = await _promptSuspensionReason(fullName);
+      suspensionReason = await _promptSuspensionReason(fullName, role);
       if (suspensionReason == null || !mounted) return;
     }
 
@@ -1293,69 +1306,12 @@ class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
               ],
             ),
 
-            // Suspend / Unsuspend Action Button for non-admin accounts
-            if (!isAdmin) ...[
+            if (isProcessing) ...[
               const SizedBox(height: 10),
-              SizedBox(
-                width: double.infinity,
-                height: 36,
-                child: isProcessing
-                    ? const Center(
-                        child: SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Color(0xFF1B5E37),
-                          ),
-                        ),
-                      )
-                    : isSuspended
-                        ? ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: primaryGreen,
-                              elevation: 0,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                            ),
-                            onPressed: () => _toggleSuspendUser(u, false),
-                            icon: const Icon(
-                              Icons.lock_open_rounded,
-                              size: 15,
-                              color: Colors.white,
-                            ),
-                            label: const Text(
-                              'Unsuspend Account',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                              ),
-                            ),
-                          )
-                        : OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              side: BorderSide(color: Colors.red.shade300),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                            ),
-                            onPressed: () => _toggleSuspendUser(u, true),
-                            icon: Icon(
-                              Icons.block_rounded,
-                              size: 15,
-                              color: Colors.red.shade700,
-                            ),
-                            label: Text(
-                              'Suspend Account',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.red.shade700,
-                              ),
-                            ),
-                          ),
+              LinearProgressIndicator(
+                minHeight: 2,
+                color: primaryGreen,
+                backgroundColor: const Color(0xFFD5EFDF),
               ),
             ],
           ],
