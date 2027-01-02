@@ -168,7 +168,10 @@
       resultsSection.classList.remove("hidden");
 
       results.forEach((r) => {
-        const actionsCell = S.el("td", { className: "actions-cell" });
+        const actionsCell = S.el("td", {
+          className: "actions-cell",
+          dataset: { label: "Link" },
+        });
         if (r.invite_url) {
           const copyBtn = S.el("button", {
             type: "button",
@@ -202,9 +205,19 @@
           : r.email_error || r.message || "";
 
         const tr = S.el("tr", {}, [
-          S.el("td", { className: "mono-cell", text: r.email }),
-          S.el("td", {}, [makeStatusBadge(r.status, r.email_sent)]),
-          S.el("td", { className: "muted-cell", text: noteText }),
+          S.el("td", {
+            className: "mono-cell",
+            dataset: { label: "Email" },
+            text: r.email,
+          }),
+          S.el("td", { dataset: { label: "Status" } }, [
+            makeStatusBadge(r.status, r.email_sent),
+          ]),
+          S.el("td", {
+            className: "muted-cell",
+            dataset: { label: "Details" },
+            text: noteText,
+          }),
           actionsCell,
         ]);
         resultsBody.appendChild(tr);
@@ -357,7 +370,10 @@
       }
 
       rows.forEach((inv) => {
-        const actionsCell = S.el("td", { className: "actions-cell" });
+        const actionsCell = S.el("td", {
+          className: "actions-cell",
+          dataset: { label: "Actions" },
+        });
         if (inv.status === "pending" || inv.status === "expired") {
           const resendBtn = S.el("button", {
             type: "button",
@@ -420,14 +436,22 @@
         }
 
         const tr = S.el("tr", {}, [
-          S.el("td", { className: "mono-cell", text: inv.email }),
-          S.el("td", {}, [makeStatusBadge(inv.status, false)]),
+          S.el("td", {
+            className: "mono-cell",
+            dataset: { label: "Email" },
+            text: inv.email,
+          }),
+          S.el("td", { dataset: { label: "Status" } }, [
+            makeStatusBadge(inv.status, false),
+          ]),
           S.el("td", {
             className: "muted-cell",
+            dataset: { label: "Invited By" },
             text: inv.invited_by_name || inv.invited_by_email || "System",
           }),
           S.el("td", {
             className: "muted-cell",
+            dataset: { label: "Expires / Used" },
             text: inv.used_at
               ? `Used ${S.formatDateTime(inv.used_at)}`
               : S.formatDateTime(inv.expires_at),
@@ -456,16 +480,32 @@
 
       rows.forEach((a) => {
         const tr = S.el("tr", {}, [
-          S.el("td", { text: a.full_name || "—" }),
-          S.el("td", { className: "mono-cell", text: a.email || "—" }),
-          S.el("td", {}, [
+          S.el("td", {
+            className: "mono-cell",
+            dataset: { label: "Name" },
+            text: a.full_name || "—",
+          }),
+          S.el("td", {
+            className: "mono-cell",
+            dataset: { label: "Email" },
+            text: a.email || "—",
+          }),
+          S.el("td", { dataset: { label: "Worker ID" } }, [
             S.el("span", {
               className: a.worker_id ? "worker-pill" : "muted-cell",
               text: a.worker_id || "—",
             }),
           ]),
-          S.el("td", { className: "muted-cell", text: a.invited_by_name || "Initial Admin" }),
-          S.el("td", { className: "muted-cell", text: S.formatDateTime(a.created_at) }),
+          S.el("td", {
+            className: "muted-cell",
+            dataset: { label: "Invited By" },
+            text: a.invited_by_name || "Initial Admin",
+          }),
+          S.el("td", {
+            className: "muted-cell",
+            dataset: { label: "Joined" },
+            text: S.formatDateTime(a.created_at),
+          }),
         ]);
         adminsBody.appendChild(tr);
       });
@@ -505,15 +545,27 @@
           : "status-pill pill-muted";
 
         const tr = S.el("tr", {}, [
-          S.el("td", { className: "muted-cell", text: S.formatDateTime(ev.created_at) }),
-          S.el("td", {}, [
+          S.el("td", {
+            className: "muted-cell",
+            dataset: { label: "Time" },
+            text: S.formatDateTime(ev.created_at),
+          }),
+          S.el("td", { dataset: { label: "Event" } }, [
             S.el("span", {
               className: badgeClass,
               text: String(ev.action || "").replaceAll("_", " "),
             }),
           ]),
-          S.el("td", { className: "mono-cell", text: ev.actor_email || "—" }),
-          S.el("td", { className: "mono-cell", text: ev.target || "—" }),
+          S.el("td", {
+            className: "mono-cell",
+            dataset: { label: "Actor" },
+            text: ev.actor_email || "—",
+          }),
+          S.el("td", {
+            className: "mono-cell",
+            dataset: { label: "Target" },
+            text: ev.target || "—",
+          }),
         ]);
         auditBody.appendChild(tr);
       });
