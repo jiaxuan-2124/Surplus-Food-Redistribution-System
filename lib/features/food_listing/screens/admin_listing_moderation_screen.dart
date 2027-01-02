@@ -17,6 +17,13 @@ class _AdminListingModerationScreenState
   late final Stream<List<FoodListing>> _stream = _svc.watchAllListings();
 
   String _query = '';
+  bool _newestFirst = true;
+
+  int _byDateAdded(FoodListing a, FoodListing b) {
+    final none = DateTime.fromMillisecondsSinceEpoch(0);
+    final result = (a.createdAt ?? none).compareTo(b.createdAt ?? none);
+    return _newestFirst ? -result : result;
+  }
 
   Future<void> _delete(FoodListing l) async {
     final ok = await showDialog<bool>(
@@ -62,7 +69,8 @@ class _AdminListingModerationScreenState
           final items = snap.data!.where((l) =>
           q.isEmpty ||
               l.foodName.toLowerCase().contains(q) ||
-              l.category.toLowerCase().contains(q)).toList();
+              l.category.toLowerCase().contains(q)).toList()
+            ..sort(_byDateAdded);
 
           return ListView(
             padding: const EdgeInsets.all(16),
@@ -84,6 +92,19 @@ class _AdminListingModerationScreenState
                       borderSide: const BorderSide(color: Color(0xFFE5E7EB))),
                 ),
               ),
+              const SizedBox(height: 12),
+              Wrap(spacing: 8, children: [
+                ChoiceChip(
+                  label: const Text('Newest first'),
+                  selected: _newestFirst,
+                  onSelected: (_) => setState(() => _newestFirst = true),
+                ),
+                ChoiceChip(
+                  label: const Text('Oldest first'),
+                  selected: !_newestFirst,
+                  onSelected: (_) => setState(() => _newestFirst = false),
+                ),
+              ]),
               const SizedBox(height: 12),
               if (items.isEmpty)
                 const Padding(
@@ -135,6 +156,9 @@ class _AdminListingModerationScreenState
                 const SizedBox(height: 6),
                 Text('${l.pickupLabel}  ·  ${l.quantityAvailable} portions',
                     style: const TextStyle(fontSize: 12, color: Colors.black54)),
+                const SizedBox(height: 2),
+                Text(l.addedLabel,
+                    style: const TextStyle(fontSize: 11, color: Colors.black45)),
               ],
             ),
           ),

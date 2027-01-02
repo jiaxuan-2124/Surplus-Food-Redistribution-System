@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/food_listing.dart';
 import '../services/listing_service.dart';
+import '../widgets/food_photo_preview.dart';
 
 class PostFoodScreen extends StatefulWidget {
   final FoodListing? existing; // null = new post, not null = edit
@@ -284,30 +285,27 @@ class _PostFoodScreenState extends State<PostFoodScreen> {
     final hasOld =
         !_removeImage && _existingImageUrl != null && _existingImageUrl!.isNotEmpty;
 
-    final Widget preview;
-    if (hasNew) {
-      preview = Image.memory(_newBytes!, fit: BoxFit.cover);
-    } else if (hasOld) {
-      preview = Image.network(_existingImageUrl!,
-          fit: BoxFit.cover, errorBuilder: (_, __, ___) => _imagePlaceholder());
-    } else {
-      preview = _imagePlaceholder();
-    }
-
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       _label('Food Photo (max 5 MB)'),
-      GestureDetector(
-        onTap: _saving ? null : _chooseImageSource,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: SizedBox(height: 180, width: double.infinity, child: preview),
+      if (hasNew || hasOld) ...[
+        FoodPhotoPreview(
+          image: hasNew
+              ? MemoryImage(_newBytes!) as ImageProvider
+              : NetworkImage(_existingImageUrl!),
         ),
-      ),
-      if (hasNew || hasOld)
         TextButton.icon(
           onPressed: _saving ? null : _chooseImageSource,
           icon: const Icon(Icons.swap_horiz, size: 18),
           label: const Text('Change photo'),
+        ),
+      ] else
+        GestureDetector(
+          onTap: _saving ? null : _chooseImageSource,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: SizedBox(
+                height: 180, width: double.infinity, child: _imagePlaceholder()),
+          ),
         ),
     ]);
   }
