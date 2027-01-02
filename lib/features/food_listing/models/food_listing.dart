@@ -47,6 +47,7 @@ class FoodListing {
   final String campus;
   final bool halal;
   final String? pickupLocation;
+  final DateTime? createdAt; // set by the database
 
   FoodListing({
     this.listingId = '',
@@ -66,6 +67,7 @@ class FoodListing {
     this.campus = Campus.induk,
     this.halal = false,
     this.pickupLocation,
+    this.createdAt,
   }) : expiryDate = expiryDate ?? pickupEnd;
 
   bool get isFree => donation || price == 0;
@@ -86,6 +88,14 @@ class FoodListing {
   String get priceLabel => isFree ? 'FREE' : 'RM${price.toStringAsFixed(2)}';
   String get originalPriceLabel =>
       originalPrice == null ? '' : 'RM${originalPrice!.toStringAsFixed(2)}';
+
+  String get addedLabel {
+    final d = createdAt;
+    if (d == null) return 'Date added unknown';
+    final time =
+        '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+    return 'Added ${d.day} ${_months[d.month - 1]} ${d.year}, $time';
+  }
 
   String get pickupDayLabel {
     final n = DateTime.now();
@@ -121,6 +131,7 @@ class FoodListing {
     campus: m['campus'] ?? Campus.induk,
     halal: m['halal'] ?? false,
     pickupLocation: m['pickup_location'],
+    createdAt: DateTime.tryParse(m['created_at']?.toString() ?? '')?.toLocal(),
   );
 
   Map<String, dynamic> toInsertMap() => {
