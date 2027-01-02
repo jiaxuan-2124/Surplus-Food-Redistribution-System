@@ -91,6 +91,8 @@ class AdminService {
             .toString();
         final approvalStatus = (mData['approval_status'] ?? 'pending').toString().toLowerCase();
         final rawNote = (extra['note'] ?? mData['note'] ?? '').toString().trim();
+        final rejectionReason =
+            (extra['rejection_reason'] ?? '').toString().trim();
 
         result.add({
           'user_id': userId,
@@ -101,6 +103,7 @@ class AdminService {
           'halal_path': docs['halal_cert_path'],
           'hygiene_path': docs['hygiene_cert_path'],
           'approval_status': approvalStatus, // 'pending', 'approved', 'rejected'
+          'rejection_reason': rejectionReason,
           'note': rawNote.isNotEmpty
               ? rawNote
               : 'Application submitted. Awaiting admin review.',
@@ -129,17 +132,38 @@ class AdminService {
   /// Approves or rejects a merchant by updating public.merchants in Supabase.
   static Future<bool> updateMerchantApproval({
     required String merchantUserId,
-    required String status, // 'approved' or 'rejected'
+    required String status, // 'approved', 'rejected', or 'pending'
     required String businessName,
     required String businessAddress,
+    String? rejectionReason,
   }) async {
     try {
       final currentAdmin = _supabase.auth.currentUser;
+
+      // Preserve existing business_description JSON while storing/clearing rejection_reason
+      Map<String, dynamic> descMap = {};
+      try {
+        final existing = await _supabase
+            .from('merchants')
+            .select('business_description')
+            .eq('user_id', merchantUserId)
+            .maybeSingle();
+        descMap = _parseDescription(existing?['business_description']);
+      } catch (_) {}
+
+      if (status == 'rejected' &&
+          rejectionReason != null &&
+          rejectionReason.trim().isNotEmpty) {
+        descMap['rejection_reason'] = rejectionReason.trim();
+      } else if (status == 'approved' || status == 'pending') {
+        descMap.remove('rejection_reason');
+      }
 
       await _supabase.from('merchants').upsert({
         'user_id': merchantUserId,
         'business_name': businessName,
         'business_address': businessAddress,
+        'business_description': jsonEncode(descMap),
         'approval_status': status,
         'approved_by': currentAdmin?.id,
       });

@@ -100,13 +100,51 @@ class StartupGate extends StatefulWidget {
   State<StartupGate> createState() => _StartupGateState();
 }
 
-class _StartupGateState extends State<StartupGate> {
+class _StartupGateState extends State<StartupGate>
+    with SingleTickerProviderStateMixin {
+  static const _brandGreen = Color(0xFF1B5E37);
+  static const _cream = Color(0xFFFDFBEF);
+
   bool _showWelcome = false;
+  late final AnimationController _splashCtrl;
+  late final Animation<double> _blobExpand;
+  late final Animation<double> _welcomeFade;
+  late final Animation<double> _waveWipe;
 
   @override
   void initState() {
     super.initState();
+    _splashCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 3200),
+    );
+
+    // 0.50s -> 1.45s: cream heart-shield expands smoothly to fill the screen
+    _blobExpand = CurvedAnimation(
+      parent: _splashCtrl,
+      curve: const Interval(0.16, 0.45, curve: Curves.easeInOutCubic),
+    );
+
+    // 1.35s -> 2.00s: "WELCOME" fades in cleanly
+    _welcomeFade = CurvedAnimation(
+      parent: _splashCtrl,
+      curve: const Interval(0.42, 0.62, curve: Curves.easeOut),
+    );
+
+    // 2.45s -> 3.20s: smooth curved white wave sweeps down from top
+    _waveWipe = CurvedAnimation(
+      parent: _splashCtrl,
+      curve: const Interval(0.76, 1.0, curve: Curves.easeInOutCubic),
+    );
+
+    _splashCtrl.forward();
     _check();
+  }
+
+  @override
+  void dispose() {
+    _splashCtrl.dispose();
+    super.dispose();
   }
 
   void _goWelcome({String? message}) {
@@ -128,10 +166,12 @@ class _StartupGateState extends State<StartupGate> {
   }
 
   Future<void> _check() async {
+    final minSplash = Future.delayed(const Duration(milliseconds: 3250));
     final auth = Supabase.instance.client.auth;
 
     // 1. No saved login
     if (auth.currentSession == null) {
+      await minSplash;
       _goWelcome();
       return;
     }
@@ -143,6 +183,7 @@ class _StartupGateState extends State<StartupGate> {
       // Offline: trust the saved login and carry on.
     } on AuthException {
       await auth.signOut();
+      await minSplash;
       _goWelcome();
       return;
     } catch (_) {
@@ -151,6 +192,7 @@ class _StartupGateState extends State<StartupGate> {
 
     final user = auth.currentUser;
     if (user == null) {
+      await minSplash;
       _goWelcome();
       return;
     }
@@ -158,6 +200,7 @@ class _StartupGateState extends State<StartupGate> {
     // Social login users who have not finished their profile yet
     final hasRole = user.userMetadata?['role'] != null;
     if (!hasRole) {
+      await minSplash;
       if (!mounted) return;
       Navigator.pushAndRemoveUntil(
         context,
@@ -172,6 +215,7 @@ class _StartupGateState extends State<StartupGate> {
       if (await RoleService.isAccountDeactivated()) {
         final reason = await RoleService.getLatestSuspensionReason();
         await auth.signOut();
+        await minSplash;
         _goWelcome(
           message: (reason != null && reason.isNotEmpty)
               ? 'Account suspended: $reason. Please contact the administrator.'
@@ -184,6 +228,7 @@ class _StartupGateState extends State<StartupGate> {
     }
 
     // 4. All good: go to the user's home screen
+    await minSplash;
     if (!mounted) return;
     RoleService.navigateToRoleHome(context, openProfile: false);
   }
@@ -191,10 +236,200 @@ class _StartupGateState extends State<StartupGate> {
   @override
   Widget build(BuildContext context) {
     if (_showWelcome) return const WelcomeScreen();
-    // Short loading screen while the checks run
-    return const Scaffold(
-      backgroundColor: Color(0xFF0F3822),
-      body: Center(child: CircularProgressIndicator(color: Colors.white)),
+    // Video-matched splash: solid SecondPlate green (#1B5E37), expanding cream
+    // heart-shield revealing the logo, "WELCOME" fade-in, and downward wave wipe.
+    return Scaffold(
+      backgroundColor: _brandGreen,
+      body: AnimatedBuilder(
+        animation: _splashCtrl,
+        builder: (context, _) {
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              // 1. Expanding cream heart-shield shape over solid #1B5E37 green
+              CustomPaint(
+                painter: _HeartBlobRevealPainter(
+                  progress: _blobExpand.value,
+                  color: _cream,
+                ),
+              ),
+
+              // 2. Centered SecondPlate logo + title + tagline + WELCOME
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 32),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Image.asset(
+                        'assets/logo.png',
+                        width: 175,
+                        height: 175,
+                        fit: BoxFit.contain,
+                      ),
+                      const SizedBox(height: 14),
+                      RichText(
+                        text: const TextSpan(
+                          style: TextStyle(
+                            fontSize: 34,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.6,
+                          ),
+                          children: [
+                            TextSpan(
+                              text: 'Second',
+                              style: TextStyle(color: Color(0xFF144D29)),
+                            ),
+                            TextSpan(
+                              text: 'Plate',
+                              style: TextStyle(color: Color(0xFF64A338)),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Give Food a Second Chance.',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                          color: Color(0xFF1B432C),
+                          letterSpacing: 0.2,
+                        ),
+                      ),
+                      const SizedBox(height: 44),
+                      Opacity(
+                        opacity: _welcomeFade.value,
+                        child: const Text(
+                          'WELCOME',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            color: _brandGreen,
+                            letterSpacing: 2.2,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              // 3. Smooth downward curved white wave wipe-out at the end
+              if (_waveWipe.value > 0)
+                CustomPaint(
+                  painter: _TopWaveWipePainter(
+                    progress: _waveWipe.value,
+                    color: Colors.white,
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
     );
   }
+}
+
+/// Paints the organic cream heart-shield shape that starts framing the logo
+/// and smoothly scales up to fill the entire screen.
+class _HeartBlobRevealPainter extends CustomPainter {
+  final double progress;
+  final Color color;
+
+  const _HeartBlobRevealPainter({
+    required this.progress,
+    required this.color,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+
+    if (progress >= 0.995) {
+      canvas.drawRect(Offset.zero & size, paint);
+      return;
+    }
+
+    // Scale from 1.0 (framing the logo) up to 3.4 (filling the full screen)
+    final scale = 1.0 + (progress * 2.4);
+    final cx = size.width * 0.5;
+    final cy = size.height * 0.48;
+    final w = size.width * 0.42 * scale;
+    final h = size.height * 0.27 * scale;
+
+    final path = Path()
+      ..moveTo(cx, cy - h * 0.82)
+      // Right upper lobe
+      ..cubicTo(
+        cx + w * 0.36, cy - h * 1.12,
+        cx + w * 1.05, cy - h * 0.95,
+        cx + w * 0.98, cy - h * 0.18,
+      )
+      // Right lower curve down to soft pointed bottom
+      ..cubicTo(
+        cx + w * 0.92, cy + h * 0.50,
+        cx + w * 0.32, cy + h * 0.88,
+        cx, cy + h * 1.08,
+      )
+      // Left lower curve back up
+      ..cubicTo(
+        cx - w * 0.32, cy + h * 0.88,
+        cx - w * 0.92, cy + h * 0.50,
+        cx - w * 0.98, cy - h * 0.18,
+      )
+      // Left upper lobe back to top dip
+      ..cubicTo(
+        cx - w * 1.05, cy - h * 0.95,
+        cx - w * 0.36, cy - h * 1.12,
+        cx, cy - h * 0.82,
+      )
+      ..close();
+
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _HeartBlobRevealPainter oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.color != color;
+}
+
+/// Sweeps a gentle curved white wave downward from top to bottom.
+class _TopWaveWipePainter extends CustomPainter {
+  final double progress;
+  final Color color;
+
+  const _TopWaveWipePainter({
+    required this.progress,
+    required this.color,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+
+    final y = -size.height * 0.12 + (size.height * 1.28 * progress);
+    final amp = 44.0 * (1.0 - (progress - 0.5).abs() * 1.4).clamp(0.15, 1.0);
+
+    final path = Path()
+      ..moveTo(0, 0)
+      ..lineTo(size.width, 0)
+      ..lineTo(size.width, y)
+      ..cubicTo(
+        size.width * 0.72, y - amp,
+        size.width * 0.28, y + amp,
+        0, y,
+      )
+      ..close();
+
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _TopWaveWipePainter oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.color != color;
 }

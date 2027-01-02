@@ -68,17 +68,30 @@ class PickupQrService {
 
   /// Loads persistent verified pickup history for the logged-in merchant
   /// (RLS restricts `pick_up_verification` to the merchant's own listings).
-  Future<List<PickupVerificationResult>> fetchScanHistory() async {
-    final rows = await _db
+  /// Optionally filters by a local [from]..[to] date/time window.
+  Future<List<PickupVerificationResult>> fetchScanHistory({
+    DateTime? from,
+    DateTime? to,
+  }) async {
+    var query = _db
         .from('pick_up_verification')
         .select(
           'reservation_id, verified_at, '
           'reservations(quantity, total_price, customer_id, '
           'food_listings(food_name), payment(payment_method))',
         )
-        .eq('verification_status', 'verified')
+        .eq('verification_status', 'verified');
+
+    if (from != null) {
+      query = query.gte('verified_at', from.toUtc().toIso8601String());
+    }
+    if (to != null) {
+      query = query.lte('verified_at', to.toUtc().toIso8601String());
+    }
+
+    final rows = await query
         .order('verified_at', ascending: false)
-        .limit(50);
+        .limit(from != null || to != null ? 200 : 50);
 
     final results = <PickupVerificationResult>[];
     for (final row in rows) {

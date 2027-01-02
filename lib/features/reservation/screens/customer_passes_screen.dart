@@ -31,6 +31,12 @@ class _CustomerPassesScreenState extends State<CustomerPassesScreen> {
   bool _error = false;
   int _tab = 0; // 0 = Active, 1 = History
   String _historyFilter = 'All';
+  DateTimeRange? _historyRange;
+  bool _showOlder = false;
+  static const _months = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
   static const _historyFilters = [
     'All',
     'Collected',
@@ -112,13 +118,71 @@ class _CustomerPassesScreenState extends State<CustomerPassesScreen> {
   List<Reservation> get _awaiting =>
       _items.where((r) => r.isAwaitingPayment).toList();
 
-  // History = newest reservation first, only today and the past 7 days.
-  List<Reservation> get _history {
-    final list = _items
-        .where((r) => r.inHistory && r.historyGroup != 'Older')
-        .toList();
+  // All history items (including older than 7 days), newest first.
+  List<Reservation> get _allHistoryItems {
+    final list = _items.where((r) => r.inHistory).toList();
     list.sort((a, b) => b.reservedAt.compareTo(a.reservedAt));
     return list;
+  }
+
+  int get _olderHistoryCount =>
+      _allHistoryItems.where((r) => r.historyGroup == 'Older').length;
+
+  bool _sameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
+  String _formatDateLabel(DateTime d) =>
+      '${d.day} ${_months[d.month - 1]} ${d.year}';
+
+  String _formatRangeLabel(DateTimeRange r) => _sameDay(r.start, r.end)
+      ? _formatDateLabel(r.start)
+      : '${_formatDateLabel(r.start)} – ${_formatDateLabel(r.end)}';
+
+  // History filtered by date range (if chosen) or recent 7 days (+ Older when expanded).
+  List<Reservation> get _history {
+    if (_historyRange != null) {
+      final start = DateTime(
+        _historyRange!.start.year,
+        _historyRange!.start.month,
+        _historyRange!.start.day,
+      );
+      final end = DateTime(
+        _historyRange!.end.year,
+        _historyRange!.end.month,
+        _historyRange!.end.day,
+        23,
+        59,
+        59,
+        999,
+      );
+      return _allHistoryItems.where((r) {
+        final local = r.reservedAt.toLocal();
+        return !local.isBefore(start) && !local.isAfter(end);
+      }).toList();
+    }
+    if (_showOlder) return _allHistoryItems;
+    return _allHistoryItems
+        .where((r) => r.historyGroup != 'Older')
+        .toList();
+  }
+
+  Future<void> _pickHistoryDate() async {
+    final now = DateTime.now();
+    final picked = await showDateRangePicker(
+      context: context,
+      initialDateRange: _historyRange ??
+          DateTimeRange(
+            start: DateTime(now.year, now.month, now.day)
+                .subtract(const Duration(days: 7)),
+            end: DateTime(now.year, now.month, now.day),
+          ),
+      firstDate: DateTime(2024),
+      lastDate: now.add(const Duration(days: 1)),
+      helpText: 'Select date or date range',
+    );
+    if (picked != null && mounted) {
+      setState(() => _historyRange = picked);
+    }
   }
 
   void _snack(String msg, {Color? color}) {
@@ -404,42 +468,108 @@ class _CustomerPassesScreenState extends State<CustomerPassesScreen> {
 
   Widget _historyFilterBar() {
     final allHistory = _history;
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Row(
-        children: _historyFilters.map((label) {
-          final selected = _historyFilter == label;
-          final count = label == 'All'
-              ? allHistory.length
-              : allHistory.where((r) => r.statusLabel == label).length;
-          return Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: GestureDetector(
-              onTap: () => setState(() => _historyFilter = label),
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                decoration: BoxDecoration(
-                  color: selected ? _green : Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: selected ? _green : Colors.grey.shade400,
-                  ),
+    final hasDate = _historyRange != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(
+                  children: _historyFilters.map((label) {
+                    final selected = _historyFilter == label;
+                    final count = label == 'All'
+                        ? allHistory.length
+                        : allHistory.where((r) => r.statusLabel == label).length;
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: GestureDetector(
+                        onTap: () => setState(() => _historyFilter = label),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 7),
+                          decoration: BoxDecoration(
+                            color: selected ? _green : Colors.white,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: selected ? _green : Colors.grey.shade400,
+                            ),
+                          ),
+                          child: Text(
+                            '$label ($count)',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight:
+                                  selected ? FontWeight.w700 : FontWeight.w500,
+                              color: selected ? Colors.white : Colors.black87,
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
                 ),
-                child: Text(
-                  '$label ($count)',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    color: selected ? Colors.white : Colors.black87,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(left: 6, bottom: 10),
+              child: InkWell(
+                onTap: _pickHistoryDate,
+                borderRadius: BorderRadius.circular(20),
+                child: Container(
+                  padding: const EdgeInsets.all(7),
+                  decoration: BoxDecoration(
+                    color: hasDate ? const Color(0xFFD5EFDF) : Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: hasDate ? _green : Colors.grey.shade400,
+                    ),
+                  ),
+                  child: Icon(
+                    Icons.calendar_month_outlined,
+                    size: 18,
+                    color: hasDate ? _green : Colors.black87,
                   ),
                 ),
               ),
             ),
-          );
-        }).toList(),
-      ),
+          ],
+        ),
+        if (hasDate)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: const Color(0xFFD5EFDF),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.event, size: 14, color: _green),
+                  const SizedBox(width: 6),
+                  Text(
+                    _formatRangeLabel(_historyRange!),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: _green,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  GestureDetector(
+                    onTap: () => setState(() => _historyRange = null),
+                    child: const Icon(Icons.close, size: 15, color: _green),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
     );
   }
 
@@ -448,6 +578,49 @@ class _CustomerPassesScreenState extends State<CustomerPassesScreen> {
     final history = _historyFilter == 'All'
         ? allHistory
         : allHistory.where((r) => r.statusLabel == _historyFilter).toList();
+    final olderCount = _olderHistoryCount;
+
+    final groups = _historyRange != null
+        ? const ['Today', 'Past 7 days', 'Older']
+        : _showOlder
+            ? const ['Today', 'Past 7 days', 'Older']
+            : const ['Today', 'Past 7 days'];
+
+    final children = <Widget>[
+      if (_historyRange != null && history.isNotEmpty) ...[
+        _header(_formatRangeLabel(_historyRange!)),
+        ...history.map(_historyCard),
+      ] else
+        for (final group in groups)
+          if (history.any((r) => r.historyGroup == group)) ...[
+            _header(group),
+            ...history.where((r) => r.historyGroup == group).map(_historyCard),
+          ],
+      if (_historyRange == null && olderCount > 0)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Center(
+            child: TextButton.icon(
+              onPressed: () => setState(() => _showOlder = !_showOlder),
+              icon: Icon(
+                _showOlder ? Icons.expand_less : Icons.history,
+                size: 18,
+                color: _green,
+              ),
+              label: Text(
+                _showOlder
+                    ? 'Hide older passes'
+                    : 'View older passes ($olderCount)',
+                style: const TextStyle(
+                  color: _green,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                ),
+              ),
+            ),
+          ),
+        ),
+    ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -455,18 +628,12 @@ class _CustomerPassesScreenState extends State<CustomerPassesScreen> {
         _historyFilterBar(),
         Expanded(
           child: _scrollList(
-            [
-              for (final group in const ['Today', 'Past 7 days'])
-                if (history.any((r) => r.historyGroup == group)) ...[
-                  _header(group),
-                  ...history
-                      .where((r) => r.historyGroup == group)
-                      .map(_historyCard),
-                ],
-            ],
-            _historyFilter == 'All'
-                ? 'No past passes yet'
-                : 'No $_historyFilter passes',
+            children,
+            _historyRange != null
+                ? 'No passes for ${_formatRangeLabel(_historyRange!)}'
+                : _historyFilter == 'All'
+                    ? 'No past passes yet'
+                    : 'No $_historyFilter passes',
           ),
         ),
       ],

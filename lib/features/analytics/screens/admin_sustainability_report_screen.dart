@@ -159,35 +159,40 @@ ${_report.swCorpBenchmarkNote}
     return Scaffold(
       backgroundColor: background,
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildHeader(),
-              const SizedBox(height: 18),
+        child: RefreshIndicator(
+          color: green,
+          onRefresh: () => _refreshReport(),
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildHeader(),
+                const SizedBox(height: 18),
 
-              // Display loading progress.
-              if (_isGenerating && !_hasReport)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 60),
-                  child: Center(child: CircularProgressIndicator(color: green)),
-                ),
+                // Display loading progress.
+                if (_isGenerating && !_hasReport)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 60),
+                    child: Center(child: CircularProgressIndicator(color: green)),
+                  ),
 
-              // Display an error instead of incorrect zero values.
-              if (_errorMessage != null) _buildErrorState(),
+                // Display an error instead of incorrect zero values.
+                if (_errorMessage != null) _buildErrorState(),
 
-              // Preserve the original report design.
-              if (_hasReport && _errorMessage == null) ...[
-                _buildMetricCards(),
-                const SizedBox(height: 8),
-                _buildDataNote(),
-                const SizedBox(height: 16),
-                _buildBenchmarkCard(),
-                const SizedBox(height: 16),
-                _buildExecutiveSummaryCard(),
+                // Preserve the original report design.
+                if (_hasReport && _errorMessage == null) ...[
+                  _buildMetricCards(),
+                  const SizedBox(height: 8),
+                  _buildDataNote(),
+                  const SizedBox(height: 16),
+                  _buildBenchmarkCard(),
+                  const SizedBox(height: 16),
+                  _buildExecutiveSummaryCard(),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

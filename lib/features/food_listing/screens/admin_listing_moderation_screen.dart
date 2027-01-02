@@ -14,7 +14,15 @@ class AdminListingModerationScreen extends StatefulWidget {
 class _AdminListingModerationScreenState
     extends State<AdminListingModerationScreen> {
   final _svc = ListingService();
-  late final Stream<List<FoodListing>> _stream = _svc.watchAllListings();
+  late Stream<List<FoodListing>> _stream = _svc.watchAllListings();
+
+  Future<void> _refresh() async {
+    if (!mounted) return;
+    setState(() {
+      _stream = _svc.watchAllListings();
+    });
+    await Future.delayed(const Duration(milliseconds: 300));
+  }
 
   String _query = '';
   bool _newestFirst = true;
@@ -72,9 +80,13 @@ class _AdminListingModerationScreenState
               l.category.toLowerCase().contains(q)).toList()
             ..sort(_byDateAdded);
 
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
+          return RefreshIndicator(
+            color: const Color(0xFF1B5E37),
+            onRefresh: _refresh,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(16),
+              children: [
               const Text(
                   'Monitor all active food postings and enforce food safety collection deadlines.',
                   style: TextStyle(color: Colors.black54, fontSize: 13)),
@@ -111,7 +123,8 @@ class _AdminListingModerationScreenState
                     padding: EdgeInsets.only(top: 40),
                     child: Center(child: Text('No listings found.'))),
               ...items.map(_tile),
-            ],
+              ],
+            ),
           );
         },
       ),

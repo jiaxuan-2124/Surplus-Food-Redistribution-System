@@ -16,7 +16,7 @@ class PostFoodScreen extends StatefulWidget {
 }
 
 class _PostFoodScreenState extends State<PostFoodScreen> {
-  static const _green = Color(0xFF1B5E3B);
+  static const _green = Color(0xFF1B5E37);
   static const _accent = Color(0xFF059669);
   static const _fieldBg = Color(0xFFF3F4F6);
   static const _categories = [
@@ -608,7 +608,7 @@ class _PostFoodScreenState extends State<PostFoodScreen> {
                 height: 50,
                 child: FilledButton(
                   style: FilledButton.styleFrom(
-                    backgroundColor: _accent,
+                    backgroundColor: _green,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
                   onPressed: _saving ? null : _submit,

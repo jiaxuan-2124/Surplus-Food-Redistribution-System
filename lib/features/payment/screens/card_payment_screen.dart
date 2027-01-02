@@ -1,7 +1,46 @@
+import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../widgets/payment_countdown_bar.dart';
+
+/// Safe masked card metadata stored locally via SharedPreferences.
+/// Full 16-digit card numbers and CVVs are NEVER stored.
+class _SavedCardMeta {
+  final String brand;
+  final String last4;
+  final String holder;
+  final String expiry;
+
+  const _SavedCardMeta({
+    required this.brand,
+    required this.last4,
+    required this.holder,
+    required this.expiry,
+  });
+
+  Map<String, String> toJson() => {
+        'brand': brand,
+        'last4': last4,
+        'holder': holder,
+        'expiry': expiry,
+      };
+
+  static _SavedCardMeta? fromJson(Map<String, dynamic> m) {
+    final last4 = (m['last4'] ?? '').toString();
+    final holder = (m['holder'] ?? '').toString();
+    final expiry = (m['expiry'] ?? '').toString();
+    if (last4.length != 4 || holder.isEmpty || expiry.isEmpty) return null;
+    return _SavedCardMeta(
+      brand: (m['brand'] ?? 'Card').toString(),
+      last4: last4,
+      holder: holder,
+      expiry: expiry,
+    );
+  }
+}
 
 /// Simulated Debit / Credit Card flow:
 /// Step 0: Enter Cardholder Name, 16-digit Card Number, Expiry (MM/YY), CVV
@@ -40,10 +79,58 @@ class _CardPaymentScreenState extends State<CardPaymentScreen> {
   bool _loading = false;
   late String _simulatedOtp;
 
+  _SavedCardMeta? _savedCard;
+  bool _useSavedCard = false;
+  bool _saveCardForNextTime = true;
+
+  String get _prefsKey {
+    final uid = Supabase.instance.client.auth.currentUser?.id ?? 'guest';
+    return 'secondplate_saved_card_$uid';
+  }
+
   @override
   void initState() {
     super.initState();
     _simulatedOtp = _generateOtp();
+    _loadSavedCard();
+  }
+
+  Future<void> _loadSavedCard() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_prefsKey);
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        final meta = _SavedCardMeta.fromJson(decoded);
+        if (meta != null && mounted) {
+          setState(() {
+            _savedCard = meta;
+            _useSavedCard = true;
+          });
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _persistSavedCard(_SavedCardMeta meta) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_prefsKey, jsonEncode(meta.toJson()));
+    } catch (_) {}
+  }
+
+  Future<void> _removeSavedCard() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_prefsKey);
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() {
+      _savedCard = null;
+      _useSavedCard = false;
+      _cvvController.clear();
+    });
   }
 
   @override
@@ -64,6 +151,7 @@ class _CardPaymentScreenState extends State<CardPaymentScreen> {
       _numberController.text.replaceAll(RegExp(r'\D'), '');
 
   String get _cardBrand {
+    if (_useSavedCard && _savedCard != null) return _savedCard!.brand;
     final d = _digitsOnly;
     if (d.startsWith('4')) return 'Visa';
     if (d.startsWith('5') || d.startsWith('2')) return 'Mastercard';
@@ -71,6 +159,7 @@ class _CardPaymentScreenState extends State<CardPaymentScreen> {
   }
 
   String get _last4 {
+    if (_useSavedCard && _savedCard != null) return _savedCard!.last4;
     final d = _digitsOnly;
     return d.length >= 4 ? d.substring(d.length - 4) : '••••';
   }
@@ -127,6 +216,16 @@ class _CardPaymentScreenState extends State<CardPaymentScreen> {
     await Future.delayed(const Duration(milliseconds: 650));
     if (!mounted) return;
 
+    if (!_useSavedCard && _saveCardForNextTime) {
+      await _persistSavedCard(_SavedCardMeta(
+        brand: _cardBrand,
+        last4: _last4,
+        holder: _nameController.text.trim(),
+        expiry: _expiryController.text.trim(),
+      ));
+    }
+
+    if (!mounted) return;
     Navigator.pop(context, 'Debit / Credit Card ($_cardBrand •••• $_last4)');
   }
 
@@ -204,9 +303,11 @@ class _CardPaymentScreenState extends State<CardPaymentScreen> {
                 ),
                 const SizedBox(height: 18),
                 Text(
-                  _numberController.text.isEmpty
-                      ? '•••• •••• •••• ••••'
-                      : _numberController.text,
+                  _useSavedCard && _savedCard != null
+                      ? '•••• •••• •••• ${_savedCard!.last4}'
+                      : (_numberController.text.isEmpty
+                          ? '•••• •••• •••• ••••'
+                          : _numberController.text),
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 18,
@@ -219,9 +320,11 @@ class _CardPaymentScreenState extends State<CardPaymentScreen> {
                   children: [
                     Expanded(
                       child: Text(
-                        _nameController.text.isEmpty
-                            ? 'CARDHOLDER NAME'
-                            : _nameController.text.toUpperCase(),
+                        _useSavedCard && _savedCard != null
+                            ? _savedCard!.holder.toUpperCase()
+                            : (_nameController.text.isEmpty
+                                ? 'CARDHOLDER NAME'
+                                : _nameController.text.toUpperCase()),
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: Color(0xFFBFEBD0),
@@ -231,9 +334,11 @@ class _CardPaymentScreenState extends State<CardPaymentScreen> {
                       ),
                     ),
                     Text(
-                      _expiryController.text.isEmpty
-                          ? 'MM/YY'
-                          : _expiryController.text,
+                      _useSavedCard && _savedCard != null
+                          ? _savedCard!.expiry
+                          : (_expiryController.text.isEmpty
+                              ? 'MM/YY'
+                              : _expiryController.text),
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 12,
@@ -247,6 +352,80 @@ class _CardPaymentScreenState extends State<CardPaymentScreen> {
           ),
           const SizedBox(height: 18),
 
+          if (_savedCard != null) ...[
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: _useSavedCard ? const Color(0xFFEDF7F1) : Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: _useSavedCard ? _green : Colors.grey.shade300,
+                  width: _useSavedCard ? 1.5 : 1,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    _useSavedCard
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_off,
+                    color: _green,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: InkWell(
+                      onTap: () => setState(() {
+                        _useSavedCard = true;
+                        _cvvController.clear();
+                      }),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Saved ${_savedCard!.brand} •••• ${_savedCard!.last4}',
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: _dark,
+                            ),
+                          ),
+                          Text(
+                            '${_savedCard!.holder} · Exp ${_savedCard!.expiry}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Colors.grey.shade600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() {
+                      _useSavedCard = !_useSavedCard;
+                      _cvvController.clear();
+                    }),
+                    child: Text(
+                      _useSavedCard ? 'New card' : 'Use saved',
+                      style: const TextStyle(
+                        color: _green,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Remove saved card',
+                    icon: Icon(Icons.delete_outline,
+                        size: 19, color: Colors.red.shade600),
+                    onPressed: _removeSavedCard,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
+
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -257,115 +436,162 @@ class _CardPaymentScreenState extends State<CardPaymentScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Cardholder Name',
-                    style:
-                        TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 6),
-                TextFormField(
-                  controller: _nameController,
-                  textCapitalization: TextCapitalization.words,
-                  onChanged: (_) => setState(() {}),
-                  decoration: InputDecoration(
-                    hintText: 'e.g. Ahmad Ali',
-                    border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10)),
-                  ),
-                  validator: (v) => (v == null || v.trim().length < 2)
-                      ? 'Enter cardholder name'
-                      : null,
-                ),
-                const SizedBox(height: 14),
-                const Text('Card Number',
-                    style:
-                        TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 6),
-                TextFormField(
-                  controller: _numberController,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(16),
-                    _CardNumberFormatter(),
-                  ],
-                  onChanged: (_) => setState(() {}),
-                  decoration: InputDecoration(
-                    hintText: '4111 1111 1111 4242',
-                    border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10)),
-                  ),
-                  validator: (_) =>
-                      _digitsOnly.length != 16 ? 'Enter 16-digit card number' : null,
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('Expiry (MM/YY)',
-                              style: TextStyle(
-                                  fontSize: 12, fontWeight: FontWeight.w700)),
-                          const SizedBox(height: 6),
-                          TextFormField(
-                            controller: _expiryController,
-                            keyboardType: TextInputType.number,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.digitsOnly,
-                              LengthLimitingTextInputFormatter(4),
-                              _ExpiryFormatter(),
-                            ],
-                            onChanged: (_) => setState(() {}),
-                            decoration: InputDecoration(
-                              hintText: '12/28',
-                              border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(10)),
-                            ),
-                            validator: (v) {
-                              if (v == null || !RegExp(r'^\d{2}/\d{2}$').hasMatch(v)) {
-                                return 'Use MM/YY';
-                              }
-                              final mm = int.tryParse(v.substring(0, 2)) ?? 0;
-                              if (mm < 1 || mm > 12) return 'Invalid month';
-                              return null;
-                            },
-                          ),
-                        ],
-                      ),
+                if (_useSavedCard && _savedCard != null) ...[
+                  const Text('Enter CVV to confirm saved card',
+                      style:
+                          TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 6),
+                  TextFormField(
+                    controller: _cvvController,
+                    keyboardType: TextInputType.number,
+                    obscureText: true,
+                    autofocus: true,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(3),
+                    ],
+                    decoration: InputDecoration(
+                      hintText: '3-digit CVV',
+                      border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10)),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('CVV',
-                              style: TextStyle(
-                                  fontSize: 12, fontWeight: FontWeight.w700)),
-                          const SizedBox(height: 6),
-                          TextFormField(
-                            controller: _cvvController,
-                            keyboardType: TextInputType.number,
-                            obscureText: true,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.digitsOnly,
-                              LengthLimitingTextInputFormatter(3),
-                            ],
-                            decoration: InputDecoration(
-                              hintText: '123',
-                              border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(10)),
-                            ),
-                            validator: (v) =>
-                                (v == null || v.length != 3) ? '3 digits' : null,
-                          ),
-                        ],
-                      ),
+                    validator: (v) =>
+                        (v == null || v.length != 3) ? 'Enter 3-digit CVV' : null,
+                  ),
+                ] else ...[
+                  const Text('Cardholder Name',
+                      style:
+                          TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 6),
+                  TextFormField(
+                    controller: _nameController,
+                    textCapitalization: TextCapitalization.words,
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                      hintText: 'e.g. Ahmad Ali',
+                      border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10)),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 12),
+                    validator: (v) => (v == null || v.trim().length < 2)
+                        ? 'Enter cardholder name'
+                        : null,
+                  ),
+                  const SizedBox(height: 14),
+                  const Text('Card Number',
+                      style:
+                          TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 6),
+                  TextFormField(
+                    controller: _numberController,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(16),
+                      _CardNumberFormatter(),
+                    ],
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                      hintText: '4111 1111 1111 4242',
+                      border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10)),
+                    ),
+                    validator: (_) => _digitsOnly.length != 16
+                        ? 'Enter 16-digit card number'
+                        : null,
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('Expiry (MM/YY)',
+                                style: TextStyle(
+                                    fontSize: 12, fontWeight: FontWeight.w700)),
+                            const SizedBox(height: 6),
+                            TextFormField(
+                              controller: _expiryController,
+                              keyboardType: TextInputType.number,
+                              inputFormatters: [
+                                FilteringTextInputFormatter.digitsOnly,
+                                LengthLimitingTextInputFormatter(4),
+                                _ExpiryFormatter(),
+                              ],
+                              onChanged: (_) => setState(() {}),
+                              decoration: InputDecoration(
+                                hintText: '12/28',
+                                border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(10)),
+                              ),
+                              validator: (v) {
+                                if (v == null ||
+                                    !RegExp(r'^\d{2}/\d{2}$').hasMatch(v)) {
+                                  return 'Use MM/YY';
+                                }
+                                final mm = int.tryParse(v.substring(0, 2)) ?? 0;
+                                if (mm < 1 || mm > 12) return 'Invalid month';
+                                return null;
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('CVV',
+                                style: TextStyle(
+                                    fontSize: 12, fontWeight: FontWeight.w700)),
+                            const SizedBox(height: 6),
+                            TextFormField(
+                              controller: _cvvController,
+                              keyboardType: TextInputType.number,
+                              obscureText: true,
+                              inputFormatters: [
+                                FilteringTextInputFormatter.digitsOnly,
+                                LengthLimitingTextInputFormatter(3),
+                              ],
+                              decoration: InputDecoration(
+                                hintText: '123',
+                                border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(10)),
+                              ),
+                              validator: (v) => (v == null || v.length != 3)
+                                  ? '3 digits'
+                                  : null,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  CheckboxListTile(
+                    value: _saveCardForNextTime,
+                    onChanged: (v) =>
+                        setState(() => _saveCardForNextTime = v ?? true),
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    activeColor: _green,
+                    dense: true,
+                    title: const Text(
+                      'Save card for faster checkout',
+                      style: TextStyle(
+                          fontSize: 13, fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(
+                      'Saves masked info only (brand, last 4 digits, name, expiry). Full number & CVV are never stored.',
+                      style:
+                          TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 8),
                 Text(
-                  'Simulation mode: enter any 16 digits (ending in 0000 tests a declined card). Card details are never stored.',
+                  'Simulation mode: enter any 16 digits (ending in 0000 tests a declined card).',
                   style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
                 ),
               ],

@@ -20,6 +20,7 @@ class MerchantPendingScreen extends StatefulWidget {
 
 class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
   late String _currentStatus;
+  String? _rejectionReason;
   Timer? _statusPollTimer;
 
   static const List<String> _campusHubs = [
@@ -31,7 +32,26 @@ class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
   void initState() {
     super.initState();
     _currentStatus = widget.status;
+    _loadRejectionReason();
     _startPollingIfNeeded();
+  }
+
+  Future<void> _loadRejectionReason() async {
+    try {
+      final details = await RoleService.getMerchantDetails();
+      final rawDesc = details['business_description']?.toString().trim() ?? '';
+      String? reason;
+      if (rawDesc.startsWith('{') && rawDesc.endsWith('}')) {
+        final decoded = jsonDecode(rawDesc);
+        if (decoded is Map) {
+          final r = (decoded['rejection_reason'] ?? '').toString().trim();
+          if (r.isNotEmpty) reason = r;
+        }
+      }
+      if (mounted) {
+        setState(() => _rejectionReason = reason);
+      }
+    } catch (_) {}
   }
 
   @override
@@ -48,6 +68,9 @@ class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
       if (!mounted) return;
       if (latest != _currentStatus) {
         setState(() => _currentStatus = latest);
+        if (latest == 'rejected') {
+          _loadRejectionReason();
+        }
       }
     });
   }
@@ -645,6 +668,50 @@ class _MerchantPendingScreenState extends State<MerchantPendingScreen> {
                     height: 1.4,
                   ),
                 ),
+                if (isRejected) ...[
+                  const SizedBox(height: 18),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Colors.red.shade50,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.red.shade200),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(Icons.feedback_outlined,
+                                size: 16, color: Colors.red.shade700),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Admin Feedback',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.red.shade800,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          (_rejectionReason != null &&
+                                  _rejectionReason!.isNotEmpty)
+                              ? _rejectionReason!
+                              : 'Please make sure your Premises Hygiene Certificate is valid, readable, and matches your store details and SSM number before re-applying.',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: Colors.red.shade900,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 28),
 
                 if (isApproved)

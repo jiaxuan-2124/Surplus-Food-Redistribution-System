@@ -55,18 +55,164 @@ class _AdminApprovalsScreenState extends State<AdminApprovalsScreen> {
     return _merchants.where((m) => m['approval_status'] == target).toList();
   }
 
+  static const List<String> _rejectionPresets = [
+    'Premises Hygiene Certificate is expired',
+    'Premises Hygiene Certificate is blurry or unreadable',
+    'Wrong document uploaded for Hygiene Certificate',
+    'Store name or SSM number does not match certificate',
+    'Incomplete or invalid store details',
+  ];
+
+  Future<String?> _promptRejectionReason(String businessName) async {
+    final reasonCtrl = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          title: const Text(
+            'Reject Merchant Application',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          ),
+          content: SingleChildScrollView(
+            child: Form(
+              key: formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Tell $businessName why their application was rejected so they know what to fix when re-applying.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Colors.grey.shade700,
+                      height: 1.4,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Quick Reasons:',
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: _rejectionPresets.map((preset) {
+                      final isSelected = reasonCtrl.text.trim() == preset;
+                      return InkWell(
+                        onTap: () =>
+                            setDialogState(() => reasonCtrl.text = preset),
+                        borderRadius: BorderRadius.circular(16),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? Colors.red.shade50
+                                : Colors.grey.shade100,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: isSelected
+                                  ? Colors.red.shade400
+                                  : Colors.grey.shade300,
+                            ),
+                          ),
+                          child: Text(
+                            preset,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: isSelected
+                                  ? FontWeight.bold
+                                  : FontWeight.normal,
+                              color: isSelected
+                                  ? Colors.red.shade700
+                                  : Colors.black87,
+                            ),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 14),
+                  TextFormField(
+                    controller: reasonCtrl,
+                    maxLines: 3,
+                    style: const TextStyle(fontSize: 13),
+                    onChanged: (_) => setDialogState(() {}),
+                    decoration: InputDecoration(
+                      labelText: 'Feedback for Merchant *',
+                      hintText: 'Explain what needs to be fixed...',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    validator: (v) => (v == null || v.trim().length < 5)
+                        ? 'Please enter a clear rejection reason'
+                        : null,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red.shade700,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              onPressed: () {
+                if (formKey.currentState!.validate()) {
+                  Navigator.pop(ctx, reasonCtrl.text.trim());
+                }
+              },
+              child: const Text(
+                'Confirm Reject',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _updateStatus(
     Map<String, dynamic> merchant,
     String newStatus,
   ) async {
     final userId = merchant['user_id'] as String;
+    final businessName = (merchant['business_name'] ?? 'Merchant Store').toString();
+
+    String? rejectionReason;
+    if (newStatus == 'rejected') {
+      rejectionReason = await _promptRejectionReason(businessName);
+      if (rejectionReason == null || !mounted) return;
+    }
+
     setState(() => _processingIds.add(userId));
 
     final success = await AdminService.updateMerchantApproval(
       merchantUserId: userId,
       status: newStatus,
-      businessName: merchant['business_name'] ?? 'Merchant Store',
+      businessName: businessName,
       businessAddress: merchant['campus_hub'] ?? 'UTeM Kampus Induk',
+      rejectionReason: rejectionReason,
     );
 
     if (mounted) {
