@@ -1,8 +1,12 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/auth_service.dart';
+import '../services/login_lock_service.dart';
 import 'register_screen.dart';
+import 'verify_email_screen.dart';
 import 'google_sign_in.dart';
 import 'forgot_password_screen.dart';
 import '../../role/services/role_service.dart';
@@ -24,14 +28,42 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _isLoading = false;
   bool _obscurePassword = true;
   bool _rememberMe = true;
-  bool _navigated = false; // ADDED
+  bool _navigated = false;
 
   StreamSubscription<AuthState>? _authSub;
+  Timer? _lockTimer;
+  int _lockSeconds = 0;
 
-  // CHANGED: new Google/Facebook users (no role yet) go to the profile screen
+  static const _emailKey = 'remembered_email';
+
+  Future<void> _loadSavedEmail() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString(_emailKey);
+      if (saved != null && saved.isNotEmpty && mounted) {
+        setState(() {
+          _identifierController.text = saved;
+          _rememberMe = true;
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _saveEmailChoice(String email) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (_rememberMe) {
+        await prefs.setString(_emailKey, email);
+      } else {
+        await prefs.remove(_emailKey);
+      }
+    } catch (_) {}
+  }
+
   @override
   void initState() {
     super.initState();
+    _loadSavedEmail();
     _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((data) async {
       if (data.event == AuthChangeEvent.signedIn && mounted && !_navigated) {
         final user = data.session?.user;
@@ -65,7 +97,6 @@ class _LoginScreenState extends State<LoginScreen> {
             (route) => false,
           );
         } else {
-          // Route to the user's own profile based on role (customer / merchant)
           _navigated = true;
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -82,9 +113,38 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void dispose() {
     _authSub?.cancel();
+    _lockTimer?.cancel();
     _identifierController.dispose();
     _passwordController.dispose();
     super.dispose();
+  }
+
+  void _startLock(int seconds) {
+    _lockTimer?.cancel();
+    setState(() => _lockSeconds = seconds);
+    _lockTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) {
+        t.cancel();
+        return;
+      }
+      if (_lockSeconds <= 1) {
+        t.cancel();
+        setState(() => _lockSeconds = 0);
+      } else {
+        setState(() => _lockSeconds--);
+      }
+    });
+  }
+
+  void _clearLockUi() {
+    _lockTimer?.cancel();
+    setState(() => _lockSeconds = 0);
+  }
+
+  String get _lockText {
+    final m = _lockSeconds ~/ 60;
+    final s = (_lockSeconds % 60).toString().padLeft(2, '0');
+    return '$m:$s';
   }
 
   void _login() async {
@@ -93,18 +153,77 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _isLoading = true);
 
     try {
+      final identifier = _identifierController.text.trim();
+
+      final lock = await LoginLockService.check(identifier);
+      if (lock.locked) {
+        if (mounted) _startLock(lock.secondsLeft);
+        return;
+      }
+
       await _authService.signIn(
-        emailOrMatric: _identifierController.text.trim(),
+        emailOrMatric: identifier,
         password: _passwordController.text.trim(),
       );
+      LoginLockService.clear();
 
-      // Navigation and status messages are handled by the auth listener in initState.
+      await _saveEmailChoice(identifier);
+      TextInput.finishAutofillContext();
+
     } catch (e) {
       if (!mounted) return;
+
+      final rawError = e.toString().toLowerCase();
+      if (rawError.contains('email not confirmed') ||
+          rawError.contains('email_not_confirmed')) {
+        final email =
+            LoginLockService.toEmail(_identifierController.text.trim());
+        try {
+          await _authService.resendSignupCode(email);
+        } catch (_) {}
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Please verify your email first. We sent you a code.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+        bool needDocs = false;
+        try {
+          final res = await Supabase.instance.client.rpc(
+            'unverified_merchant_needs_docs',
+            params: {'p_email': email},
+          );
+          needDocs = res == true;
+        } catch (_) {}
+        if (!mounted) return;
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => VerifyEmailScreen(
+              email: email,
+              origin: VerifyOrigin.login,
+              needDocs: needDocs,
+            ),
+          ),
+        );
+        return;
+      }
 
       String errorMessage = 'Sign in failed. Please check your details.';
       if (e.toString().contains('Invalid login credentials') || e.toString().contains('400')) {
         errorMessage = 'Invalid email or password. Please try again.';
+        final lock = await LoginLockService.recordFailure(
+          _identifierController.text.trim(),
+        );
+        if (!mounted) return;
+        if (lock.locked) {
+          _startLock(lock.secondsLeft);
+          return;
+        }
+        if (lock.attempts == 2) {
+          errorMessage = 'Wrong password. 1 try left.';
+        }
       }
 
       ScaffoldMessenger.of(context).showSnackBar(
@@ -120,13 +239,11 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  // Google OAuth Handler
   Future<void> _signInWithGoogle() async {
     try {
       await Supabase.instance.client.auth.signInWithOAuth(
         OAuthProvider.google,
         redirectTo: 'io.supabase.flutterquickstart://login-callback',
-        // Always show the Google account chooser
         queryParams: {'prompt': 'select_account'},
       );
     } catch (e) {
@@ -134,24 +251,6 @@ class _LoginScreenState extends State<LoginScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Google Sign-In failed: $e'),
-          backgroundColor: Colors.red,
-        ),
-      );
-    }
-  }
-
-  // Facebook OAuth Handler
-  Future<void> _signInWithFacebook() async {
-    try {
-      await Supabase.instance.client.auth.signInWithOAuth(
-        OAuthProvider.facebook,
-        redirectTo: 'io.supabase.flutterquickstart://login-callback',
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Facebook Sign-In failed: $e'),
           backgroundColor: Colors.red,
         ),
       );
@@ -175,12 +274,12 @@ class _LoginScreenState extends State<LoginScreen> {
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24.0),
-          child: Form(
+          child: AutofillGroup(
+           child: Form(
             key: _formKey,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Brand Header
                 Center(
                   child: RichText(
                     text: const TextSpan(
@@ -208,22 +307,23 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 const SizedBox(height: 30),
 
-                // Email Field
                 const Text('Email', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 6),
                 TextFormField(
                   controller: _identifierController,
                   keyboardType: TextInputType.emailAddress,
+                  autofillHints: const [AutofillHints.username, AutofillHints.email],
                   decoration: const InputDecoration(
-                    hintText: 'name@example.com',
                     prefixIcon: Icon(Icons.person_outline, size: 18),
                     border: OutlineInputBorder(),
                   ),
+                  onChanged: (_) {
+                    if (_lockSeconds > 0) _clearLockUi();
+                  },
                   validator: (v) => (v == null || v.isEmpty) ? 'Please enter your email' : null,
                 ),
                 const SizedBox(height: 16),
 
-                // Password Field Header with Forgot Password Link
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -240,6 +340,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 TextFormField(
                   controller: _passwordController,
                   obscureText: _obscurePassword,
+                  autofillHints: const [AutofillHints.password],
                   decoration: InputDecoration(
                     border: const OutlineInputBorder(),
                     suffixIcon: IconButton(
@@ -251,7 +352,6 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 const SizedBox(height: 12),
 
-                // Remember me checkbox
                 Row(
                   children: [
                     SizedBox(
@@ -264,12 +364,62 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    const Text('Remember me on this device', style: TextStyle(fontSize: 12, color: Colors.black87)),
+                    const Text('Remember my email', style: TextStyle(fontSize: 12, color: Colors.black87)),
                   ],
                 ),
                 const SizedBox(height: 24),
 
-                // Sign In Button
+                if (_lockSeconds > 0) ...[
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.red.shade50,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.red.shade200),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(Icons.lock_outline, size: 18, color: Colors.red.shade700),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Too many tries. Try again in $_lockText',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.red.shade700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        GestureDetector(
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (context) => const ForgotPasswordScreen()),
+                            );
+                          },
+                          child: const Text(
+                            'Forgot Password?',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: primaryColor,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+
                 SizedBox(
                   width: double.infinity,
                   height: 50,
@@ -278,7 +428,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       backgroundColor: primaryColor,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
                     ),
-                    onPressed: _isLoading ? null : _login,
+                    onPressed: (_isLoading || _lockSeconds > 0) ? null : _login,
                     child: _isLoading
                         ? const CircularProgressIndicator(color: Colors.white)
                         : const Text('Sign In', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white)),
@@ -286,7 +436,6 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 const SizedBox(height: 20),
 
-                // Divider 'or'
                 Row(
                   children: const [
                     Expanded(child: Divider()),
@@ -299,7 +448,6 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 const SizedBox(height: 20),
 
-                // Social Login Buttons
                 OutlinedButton(
                   style: OutlinedButton.styleFrom(
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
@@ -309,31 +457,18 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: const [
-                      Icon(Icons.g_mobiledata, size: 24, color: Colors.black),
-                      SizedBox(width: 8),
+                      Image(
+                        image: AssetImage('assets/google_logo.png'),
+                        width: 20,
+                        height: 20,
+                      ),
+                      SizedBox(width: 10),
                       Text('Continue with Google', style: TextStyle(color: Colors.black87, fontWeight: FontWeight.bold)),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                  ),
-                  onPressed: _signInWithFacebook,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: const [
-                      Icon(Icons.facebook, size: 20, color: Colors.blue),
-                      SizedBox(width: 8),
-                      Text('Continue with Facebook', style: TextStyle(color: Colors.black87, fontWeight: FontWeight.bold)),
                     ],
                   ),
                 ),
                 const SizedBox(height: 20),
 
-                // Register Link Footer
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -348,6 +483,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ],
             ),
+           ),
           ),
         ),
       ),

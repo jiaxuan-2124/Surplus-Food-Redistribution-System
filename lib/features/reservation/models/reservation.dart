@@ -88,7 +88,17 @@ class Reservation {
   bool get listingMissing => foodName == null;
 
   /// The customer has this long to pay after reserving.
-  static const paymentWindow = Duration(minutes: 10);
+  // DEMO value: 30 seconds. Real value: Duration(minutes: 10).
+  // Also change payment_window() in the database (07_payment_timer_and_release.sql).
+  static const paymentWindow = Duration(seconds: 30);
+
+  /// e.g. "20 seconds" or "10 minutes" (used in the cancellation policy).
+  static String get paymentWindowLabel {
+    final s = paymentWindow.inSeconds;
+    if (s < 60) return '$s seconds';
+    final m = (s / 60).round();
+    return m == 1 ? '1 minute' : '$m minutes';
+  }
 
   DateTime get paymentDeadline => reservedAt.add(paymentWindow);
 
@@ -104,7 +114,7 @@ class Reservation {
   String get timeLeftLabel {
     final secs = paymentDeadline.difference(DateTime.now()).inSeconds;
     if (secs <= 0) return 'Time is up';
-    if (secs <= 60) return 'Less than 1 min left';
+    if (secs < 60) return '$secs sec left';
     return '${(secs / 60).ceil()} min left';
   }
 
@@ -119,6 +129,7 @@ class Reservation {
   bool get inHistory =>
       status == 'completed' ||
       status == 'expired' ||
+      status == 'missed' ||
       // Unpaid and out of time: shown as Expired at once, without waiting for
       // the database job to change the status.
       (status == 'pending' && !isAwaitingPayment) ||
@@ -188,7 +199,9 @@ class Reservation {
       ? 'Free'
       : isRefunded
           ? 'Refunded'
-          : (status == 'confirmed' || status == 'completed')
+          : (status == 'confirmed' ||
+                  status == 'completed' ||
+                  status == 'missed')
           ? 'Paid'
           : 'Unpaid';
 

@@ -34,15 +34,20 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   String _query = '';
   String _category = 'All';
   bool _donationOnly = false; // ADDED: Donation filter
+  bool _halalOnly = false; // ADDED: Halal filter
   Timer? _tick;
 
   @override
   void initState() {
     super.initState();
     CampusPreferenceService.start();
-    // Re-check every 30 s so food disappears when its pickup time ends.
-    _tick = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (mounted) setState(() {});
+    _reservations.releaseExpired(); // give back stock of late unpaid reservations
+    // Re-check every 10 s: food disappears when its pickup time ends, and
+    // stock of unpaid reservations whose payment time is over comes back.
+    _tick = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (!mounted) return;
+      setState(() {});
+      _reservations.releaseExpired();
     });
   }
 
@@ -54,8 +59,17 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   }
 
   // ---------- actions ----------
+  bool _isSoldOut(FoodListing l) =>
+      l.status == ListingStatus.soldOut || l.quantityAvailable < 1;
+
+  void _soldOutHint() {
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(const SnackBar(content: Text('Sold out')));
+  }
+
   // CHANGED: shows the Cancellation Policy first. Only if the customer taps
-  // "Go to Payment" is the food reserved (held for 10 minutes), then the
+  // "Go to Payment" is the food reserved (held while the customer pays), then the
   // payment page opens. The pass appears in My Passes after payment.
   Future<void> _reserve(FoodListing l, int qty) async {
     final agreed = await showCancellationPolicy(context, free: l.isFree);
@@ -333,11 +347,17 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
           l.category.toLowerCase().contains(q);
       final matchCat = _category == 'All' || l.category == _category;
       final matchFree = !_donationOnly || l.isFree;
-      return matchSearch && matchCat && matchFree;
+      final matchHalal = !_halalOnly || l.halal;
+      return matchSearch && matchCat && matchFree && matchHalal;
     }).toList();
-    return [
+    final ordered = [
       ...filtered.where((l) => l.campus == campus),
       ...filtered.where((l) => l.campus != campus),
+    ];
+    // Sold-out food stays in the list (faded) but after the available food.
+    return [
+      ...ordered.where((l) => !_isSoldOut(l)),
+      ...ordered.where(_isSoldOut),
     ];
   }
 
@@ -427,12 +447,30 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     );
   }
 
-  // "Donation only" switch, shown on the right of the list heading
+  // "Halal" switch, next to the Donation switch
+  Widget _halalSwitch() => Row(mainAxisSize: MainAxisSize.min, children: [
+    const Icon(Icons.verified_outlined, size: 16, color: _green),
+    const SizedBox(width: 4),
+    const Text('Halal',
+        style: TextStyle(fontSize: 12, color: Colors.black87)),
+    Transform.scale(
+      scale: 0.75,
+      child: Switch(
+        value: _halalOnly,
+        onChanged: (v) => setState(() => _halalOnly = v),
+        activeTrackColor: _green,
+        thumbColor: const WidgetStatePropertyAll(Colors.white),
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+    ),
+  ]);
+
+  // "Donation" switch, shown on the right of the list heading
   Widget _donationSwitch() => Row(mainAxisSize: MainAxisSize.min, children: [
     const Icon(Icons.volunteer_activism_outlined,
         size: 16, color: _green),
     const SizedBox(width: 4),
-    const Text('Donation only',
+    const Text('Donation',
         style: TextStyle(fontSize: 12, color: Colors.black87)),
     Transform.scale(
       scale: 0.75,
@@ -459,7 +497,8 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
               final items =
               snap.hasData ? _filter(snap.data!, campus) : <FoodListing>[];
               final nearCount = snap.data
-                  ?.where((l) => !l.isExpired && l.campus == campus)
+                  ?.where((l) =>
+                      !l.isExpired && !_isSoldOut(l) && l.campus == campus)
                   .length ??
                   0;
               return ListView(
@@ -476,7 +515,14 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                   const SizedBox(height: 10),
                   Align(
                     alignment: Alignment.centerRight,
-                    child: _donationSwitch(),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _halalSwitch(),
+                        const SizedBox(width: 8),
+                        _donationSwitch(),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 6),
                   if (snap.hasError)
@@ -491,8 +537,13 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                           child: Center(
                               child: Text('No surplus food available right now.')))
                     else
-                      ...items.map((l) =>
-                          ListingCard(listing: l, onTap: () => _openDetails(l))),
+                      ...items.map((l) => ListingCard(
+                            listing: l,
+                            soldOut: _isSoldOut(l),
+                            onTap: () => _isSoldOut(l)
+                                ? _soldOutHint()
+                                : _openDetails(l),
+                          )),
                 ],
               );
             },

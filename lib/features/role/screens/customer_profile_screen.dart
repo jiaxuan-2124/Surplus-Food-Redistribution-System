@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/role_service.dart';
+import '../../auth/utils/phone_utils.dart';
 
 class CustomerProfileScreen extends StatefulWidget {
   const CustomerProfileScreen({super.key});
@@ -14,7 +15,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
   final _fullNameController = TextEditingController();
   final _phoneController = TextEditingController();
   String _selectedCampusHub = 'UTeM Kampus Induk (Durian Tunggal)';
-  bool _halalOnly = true;
 
   String _email = '';
   String _userInitials = 'CU';
@@ -44,7 +44,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
     final fullName = (profile['full_name'] ?? profile['name'] ?? 'SecondPlate Student').toString();
     final phone = (profile['phone'] ?? profile['phone_number'] ?? '').toString();
     final hub = (profile['campus_hub'] ?? '').toString();
-    final halal = profile['halal_only'] ?? true;
     final email = (profile['email'] ?? '').toString();
 
     String initials = 'CU';
@@ -60,11 +59,10 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
     if (mounted) {
       setState(() {
         _fullNameController.text = fullName;
-        _phoneController.text = phone;
+        _phoneController.text = phoneWithoutCode(phone);
         if (_campusHubs.contains(hub)) {
           _selectedCampusHub = hub;
         }
-        _halalOnly = halal is bool ? halal : true;
         _email = email;
         _userInitials = initials;
         _isLoading = false;
@@ -79,9 +77,8 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
     try {
       await RoleService.updateCustomerPreferences(
         fullName: _fullNameController.text.trim(),
-        phone: _phoneController.text.trim(),
+        phone: normalizeMyPhone(_phoneController.text),
         campusHub: _selectedCampusHub,
-        halalOnly: _halalOnly,
       );
 
       if (mounted) {
@@ -137,7 +134,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                     ),
                     const SizedBox(height: 18),
 
-                    // User Header Card
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
@@ -225,7 +221,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                     ),
                     const SizedBox(height: 24),
 
-                    // Full Name Field
                     const Text(
                       'Full Name',
                       style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
@@ -246,7 +241,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                     ),
                     const SizedBox(height: 16),
 
-                    // Mobile Contact
                     const Text(
                       'Mobile Contact (for pickup SMS/WhatsApp)',
                       style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
@@ -255,8 +249,18 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                     TextFormField(
                       controller: _phoneController,
                       keyboardType: TextInputType.phone,
+                      inputFormatters: myPhoneInputFormatters,
+                      validator: validateMyPhone,
                       decoration: InputDecoration(
-                        hintText: '+60 12-345 6789',
+                        prefixIcon: Padding(
+                          padding: EdgeInsets.fromLTRB(12, 0, 4, 0),
+                          child: Center(
+                            widthFactor: 1,
+                            child: Text('+60', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
+                          ),
+                        ),
+                        prefixIconConstraints: BoxConstraints(minWidth: 0, minHeight: 0),
+                        hintText: '123456789',
                         filled: true,
                         fillColor: Colors.white,
                         border: OutlineInputBorder(
@@ -267,7 +271,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                     ),
                     const SizedBox(height: 16),
 
-                    // Primary Campus Hub
                     const Text(
                       'Primary Campus Hub',
                       style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
@@ -295,49 +298,8 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                     ),
                     const SizedBox(height: 20),
 
-                    // Halal Filter Preference
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: Colors.grey.shade200),
-                      ),
-                      child: Row(
-                        children: [
-                          Checkbox(
-                            value: _halalOnly,
-                            activeColor: primaryColor,
-                            onChanged: (val) =>
-                                setState(() => _halalOnly = val ?? true),
-                          ),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  'Show Halal Certified Only',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                                Text(
-                                  'Filter out vendors without JAKIM or campus halal registration',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: Colors.grey.shade600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
                     const SizedBox(height: 28),
 
-                    // Save Preferences Button
                     SizedBox(
                       width: double.infinity,
                       height: 48,
@@ -363,7 +325,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                     ),
                     const SizedBox(height: 12),
 
-                    // Sign Out / Switch Account Button
                     SizedBox(
                       width: double.infinity,
                       height: 48,
@@ -393,4 +354,3 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
     );
   }
 }
-

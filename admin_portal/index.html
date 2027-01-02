@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SecondPlate — Admin Account Registration</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+</head>
+<body>
+  <div class="page-shell">
+    <!-- Left Brand / Info Column -->
+    <aside class="hero-panel">
+      <div class="brand-badge">
+        <span class="badge-dot"></span>
+        AUTHORIZED STAFF PORTAL
+      </div>
+
+      <h1 class="brand-title">
+        Second<span class="brand-accent">Plate</span>
+      </h1>
+      <p class="hero-subtitle">
+        Administrator Onboarding Portal for the UTeM Campus Surplus Food Redistribution System.
+      </p>
+
+      <div class="feature-list">
+        <div class="feature-item">
+          <div class="feature-icon" aria-hidden="true">
+            <!-- Shield + Key icon matching SecondPlate poster style -->
+            <svg width="38" height="38" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M24 5L38 10.5V22.5C38 31.8 31.8 38.8 24 42.5C16.2 38.8 10 31.8 10 22.5V10.5L24 5Z" fill="#8CD11E" stroke="#133A1B" stroke-width="2.6" stroke-linejoin="round"/>
+              <path d="M24 9.5L33.5 13.3V22.3C33.5 29.1 29.1 34.4 24 37.3C18.9 34.4 14.5 29.1 14.5 22.3V13.3L24 9.5Z" fill="#FAF6E6" stroke="#133A1B" stroke-width="2" stroke-linejoin="round"/>
+              <circle cx="24" cy="20.5" r="4.2" fill="#FF8800" stroke="#133A1B" stroke-width="2.2"/>
+              <path d="M24 24.7V31.5M24 28.5H27.2" stroke="#133A1B" stroke-width="2.4" stroke-linecap="round"/>
+              <path d="M5 17L7.2 18M43 17L40.8 18M5.5 25L7.8 24.5M42.5 25L40.2 24.5" stroke="#133A1B" stroke-width="2.2" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div>
+            <h3>Invite-Key Protected</h3>
+            <p>Only authorized personnel with a valid staff invite key can register an administrator account.</p>
+          </div>
+        </div>
+        <div class="feature-item">
+          <div class="feature-icon" aria-hidden="true">
+            <!-- Clipboard + Merchant Stall & Check icon matching SecondPlate poster style -->
+            <svg width="38" height="38" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="11" y="9" width="26" height="34" rx="4.5" fill="#FAF6E6" stroke="#133A1B" stroke-width="2.6"/>
+              <path d="M18.5 9C18.5 6.8 20.3 5 22.5 5H25.5C27.7 5 29.5 6.8 29.5 9V11.5H18.5V9Z" fill="#8CD11E" stroke="#133A1B" stroke-width="2.4" stroke-linejoin="round"/>
+              <path d="M16.5 16.5H31.5L33 21.5H15L16.5 16.5Z" fill="#FF8800" stroke="#133A1B" stroke-width="2.2" stroke-linejoin="round"/>
+              <path d="M17.5 21.5V27.5H30.5V21.5" fill="#FAF6E6" stroke="#133A1B" stroke-width="2.2" stroke-linejoin="round"/>
+              <rect x="22" y="23.5" width="4" height="4" fill="#8CD11E" stroke="#133A1B" stroke-width="1.8"/>
+              <circle cx="24" cy="35" r="4.8" fill="#8CD11E" stroke="#133A1B" stroke-width="2.2"/>
+              <path d="M21.8 35L23.3 36.6L26.5 33.4" stroke="#133A1B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div>
+            <h3>Campus Oversight</h3>
+            <p>Review merchant applications, oversee active surplus food listings, and track campus rescue impact.</p>
+          </div>
+        </div>
+        <div class="feature-item">
+          <div class="feature-icon" aria-hidden="true">
+            <!-- Smartphone icon matching SecondPlate poster style -->
+            <svg width="38" height="38" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="14" y="6" width="20" height="36" rx="4.5" fill="#8CD11E" stroke="#133A1B" stroke-width="2.6"/>
+              <rect x="14" y="12.5" width="20" height="22.5" fill="#FAF6E6" stroke="#133A1B" stroke-width="2.2"/>
+              <path d="M21 9.5H27" stroke="#133A1B" stroke-width="2.2" stroke-linecap="round"/>
+              <circle cx="24" cy="38.5" r="1.4" fill="#133A1B"/>
+              <circle cx="24" cy="23.8" r="5.5" fill="#FF8800" stroke="#133A1B" stroke-width="2.2"/>
+              <path d="M21.8 23.8L23.3 25.3L26.4 22.2" stroke="#FAF6E6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M7.5 18L10.5 19.5M6.5 24H10M7.5 30L10.5 28.5M40.5 18L37.5 19.5M41.5 24H38M40.5 30L37.5 28.5" stroke="#133A1B" stroke-width="2.2" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div>
+            <h3>Same SecondPlate Login</h3>
+            <p>Once created, sign in on the main SecondPlate app using your email and password to access the Admin Dashboard.</p>
+          </div>
+        </div>
+      </div>
+
+      <p class="hero-footer">
+        SecondPlate · Surplus Food Redistribution System
+      </p>
+    </aside>
+
+    <!-- Right Registration Form Card -->
+    <main class="form-panel">
+      <div id="config-warning" class="alert alert-error hidden">
+        <strong>Missing configuration:</strong> Create <code>admin_portal/config.js</code> from <code>config.example.js</code> with your Supabase URL and Publishable Key.
+      </div>
+
+      <!-- Registration Form View -->
+      <div id="form-card" class="card">
+        <div class="card-header">
+          <h2>Create Administrator Account</h2>
+          <p>Enter your staff details and secret invite key below.</p>
+        </div>
+
+        <div id="form-alert" class="alert hidden" role="alert"></div>
+
+        <form id="admin-register-form" novalidate>
+          <!-- Secret Admin Invite Key -->
+          <div class="field-group">
+            <label for="inviteCode">Secret Admin Invite Key <span class="req">*</span></label>
+            <div class="input-with-action">
+              <input
+                type="password"
+                id="inviteCode"
+                name="inviteCode"
+                placeholder="Enter secret admin invite key"
+                autocomplete="off"
+                required
+              />
+              <button type="button" class="icon-btn" data-toggle-target="inviteCode" aria-label="Show or hide invite key">
+                Show
+              </button>
+            </div>
+            <small class="field-hint">Verified securely on Supabase before account creation.</small>
+          </div>
+
+          <hr class="divider" />
+
+          <!-- Employee / Full Name -->
+          <div class="field-group">
+            <label for="fullName">Employee / Full Name <span class="req">*</span></label>
+            <input
+              type="text"
+              id="fullName"
+              name="fullName"
+              placeholder="e.g. Dr. Nurul Huda"
+              autocomplete="name"
+              required
+            />
+          </div>
+
+          <!-- Email + Username -->
+          <div class="field-row">
+            <div class="field-group">
+              <label for="email">Work Email <span class="req">*</span></label>
+              <input
+                type="email"
+                id="email"
+                name="email"
+                placeholder="admin@utem.edu.my"
+                autocomplete="email"
+                required
+              />
+            </div>
+
+            <div class="field-group">
+              <label for="username">Username <span class="req">*</span></label>
+              <input
+                type="text"
+                id="username"
+                name="username"
+                placeholder="e.g. admin_huda"
+                autocomplete="username"
+                required
+              />
+            </div>
+          </div>
+
+          <!-- Phone -->
+          <div class="field-group">
+            <label for="phone">Contact Phone <span class="req">*</span></label>
+            <input
+              type="tel"
+              id="phone"
+              name="phone"
+              placeholder="+60123456789"
+              autocomplete="tel"
+              required
+            />
+            <small class="field-hint">Format: +60 followed by 9–10 digits.</small>
+          </div>
+
+          <!-- Password + Confirm Password -->
+          <div class="field-group">
+            <label for="password">Create Password <span class="req">*</span></label>
+            <div class="input-with-action">
+              <input
+                type="password"
+                id="password"
+                name="password"
+                placeholder="At least 8 chars, 1 uppercase, 1 symbol"
+                autocomplete="new-password"
+                required
+              />
+              <button type="button" class="icon-btn" data-toggle-target="password" aria-label="Show or hide password">
+                Show
+              </button>
+            </div>
+            <ul class="pw-checklist" id="pw-checklist">
+              <li id="req-len">At least 8 characters</li>
+              <li id="req-upper">At least 1 uppercase letter (A–Z)</li>
+              <li id="req-sym">At least 1 symbol (!@#$%^&amp;*)</li>
+            </ul>
+          </div>
+
+          <div class="field-group">
+            <label for="confirmPassword">Confirm Password <span class="req">*</span></label>
+            <div class="input-with-action">
+              <input
+                type="password"
+                id="confirmPassword"
+                name="confirmPassword"
+                placeholder="Re-enter password"
+                autocomplete="new-password"
+                required
+              />
+              <button type="button" class="icon-btn" data-toggle-target="confirmPassword" aria-label="Show or hide confirm password">
+                Show
+              </button>
+            </div>
+          </div>
+
+          <button type="submit" id="submit-btn" class="primary-btn">
+            <span id="submit-text">Create Administrator Account</span>
+            <span id="submit-spinner" class="spinner hidden"></span>
+          </button>
+        </form>
+      </div>
+
+      <!-- Success View -->
+      <div id="success-card" class="card success-card hidden">
+        <div class="success-icon" aria-hidden="true">
+          <!-- Illustrated check badge matching SecondPlate poster style -->
+          <svg width="72" height="72" viewBox="0 0 72 72" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M36 7V12M36 60V65M7 36H12M60 36H65M15.5 15.5L19 19M53 53L56.5 56.5M56.5 15.5L53 19M19 53L15.5 56.5" stroke="#133A1B" stroke-width="2.8" stroke-linecap="round"/>
+            <circle cx="36" cy="36" r="20" fill="#8CD11E" stroke="#133A1B" stroke-width="3"/>
+            <circle cx="36" cy="36" r="14.5" fill="#FAF6E6" stroke="#133A1B" stroke-width="2.2"/>
+            <path d="M29.5 36.2L34 40.7L43 31.5" stroke="#133A1B" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <h2>Administrator Account Created!</h2>
+        <p class="success-subtitle">
+          Your administrator profile has been created in SecondPlate.
+        </p>
+
+        <div class="summary-box">
+          <div class="summary-row">
+            <span>Employee Name</span>
+            <strong id="out-name">—</strong>
+          </div>
+          <div class="summary-row">
+            <span>Email</span>
+            <strong id="out-email">—</strong>
+          </div>
+          <div class="summary-row">
+            <span>Role</span>
+            <strong class="role-pill">Administrator</strong>
+          </div>
+        </div>
+
+        <p class="next-step-note" id="out-note">
+          Open the <strong>SecondPlate</strong> app and sign in with this email and password to access the Admin Dashboard.
+        </p>
+
+        <button type="button" id="create-another-btn" class="secondary-btn">
+          Register Another Administrator
+        </button>
+      </div>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
