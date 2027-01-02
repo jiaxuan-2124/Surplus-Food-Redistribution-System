@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../analytics/screens/merchant_analytics_screen.dart';
 
 import '../widgets/nav_icons.dart';
 import 'merchant_profile_screen.dart';
@@ -17,15 +18,13 @@ class MerchantMainScreen extends StatefulWidget {
 class _MerchantMainScreenState extends State<MerchantMainScreen> {
   late int _index = widget.initialIndex;
 
-  static const List<Widget> _tabs = [
-    MerchantDashboardScreen(),
-    MerchantQrScanScreen(),
-    _PlaceholderTab(
-      title: 'Insights',
-      icon: Icons.bar_chart,
-      note: 'Waste & sales analytics',
+  List<Widget> get _tabs => [
+    const MerchantDashboardScreen(),
+    const MerchantQrScanScreen(),
+    MerchantAnalyticsScreen(
+      isActive: _index == 2,
     ),
-    MerchantProfileScreen(),
+    const MerchantProfileScreen(),
   ];
 
   @override
@@ -80,39 +79,6 @@ class _MerchantMainScreenState extends State<MerchantMainScreen> {
               icon: SecondPlateNavIcons.myStore(color: inactiveColor),
               activeIcon: SecondPlateNavIcons.myStore(color: activeColor),
               label: 'My Store',
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _PlaceholderTab extends StatelessWidget {
-  final String title;
-  final IconData icon;
-  final String note;
-  const _PlaceholderTab({
-    required this.title,
-    required this.icon,
-    required this.note,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(title)),
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 56, color: Colors.grey),
-            const SizedBox(height: 12),
-            Text('Coming soon', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 4),
-            Text(
-              note,
-              style: const TextStyle(color: Colors.grey, fontSize: 12),
             ),
           ],
         ),
